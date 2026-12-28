@@ -1,0 +1,12 @@
+// Wraps GenMC's <atomic>. The nodebug attribute makes each atomic access carry
+// the source line of the caller instead of a line inside this header.
+#ifndef MOCHECK_ATOMIC
+#define MOCHECK_ATOMIC
+#define _LIBCPP_INLINE_VISIBILITY \
+    __attribute__((visibility("default"), always_inline, nodebug))
+#include_next <atomic>
+// Spurious failures make retry loops endless for GenMC, so they are opt-in.
+#ifndef MOCHECK_WEAK_CAS
+#define compare_exchange_weak compare_exchange_strong
+#endif
+#endif

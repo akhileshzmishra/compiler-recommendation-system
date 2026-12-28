@@ -1,0 +1,18 @@
+[
+ {
+  "symbol": "_ZNK6Scaler3sumEPKjjj",
+  "source_hash": "50c75fb5ff76",
+  "kind": "specialize",
+  "param": 2,
+  "value": 16,
+  "why": "the divisor is usually 16"
+ },
+ {
+  "symbol": "_Z4hashSt17basic_string_viewIcSt11char_traitsIcEEj",
+  "source_hash": "6ff92cdff885",
+  "kind": "specialize",
+  "param": 1,
+  "value": 4096,
+  "why": "the table size is usually 4096"
+ }
+]

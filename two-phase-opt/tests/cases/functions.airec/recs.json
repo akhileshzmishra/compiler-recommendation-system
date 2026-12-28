@@ -1,0 +1,61 @@
+[
+ {
+  "symbol": "_Z9crc8_byteh",
+  "source_hash": "1d50a1614c2c",
+  "kind": "table",
+  "lo": 0,
+  "hi": 255,
+  "why": "CRC step of one byte, always the same 256 answers"
+ },
+ {
+  "symbol": "_Z8is_primei",
+  "source_hash": "a7d75621597e",
+  "kind": "table",
+  "lo": 0,
+  "hi": 4095,
+  "why": "trial division, usually called with small numbers"
+ },
+ {
+  "symbol": "_Z11gray_decodej",
+  "source_hash": "2bcfbba0719f",
+  "kind": "rewrite",
+  "idea": "prefix xor: x ^= x>>1, >>2, >>4, >>8, >>16",
+  "why": "one loop turn per bit"
+ },
+ {
+  "symbol": "_Z6parityj",
+  "source_hash": "556097983828",
+  "kind": "rewrite",
+  "idea": "low bit of the population count",
+  "why": "loops once per set bit"
+ },
+ {
+  "symbol": "_Z12reverse_bitsj",
+  "source_hash": "660b749ef75d",
+  "kind": "rewrite",
+  "idea": "the bitreverse intrinsic",
+  "why": "hand-written bit reversal"
+ },
+ {
+  "symbol": "_Z10log2_floorj",
+  "source_hash": "114e02335922",
+  "kind": "rewrite",
+  "idea": "31 minus leading zeros, with 0 for input 0",
+  "why": "finds the top bit by looping"
+ },
+ {
+  "symbol": "_Z13round_up_pow2j",
+  "source_hash": "ba69031a78bd",
+  "kind": "rewrite",
+  "idea": "shift 1 by the bit width of n-1, with 0 above 2^31",
+  "why": "finds the top bit by looping"
+ },
+ {
+  "symbol": "_Z5blendPhPKhS1_ii",
+  "source_hash": "8256675782d3",
+  "kind": "specialize",
+  "param": 4,
+  "value": 2,
+  "why": "averaging two images divides by 2"
+ }
+]

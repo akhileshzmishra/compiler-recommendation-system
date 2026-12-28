@@ -1,0 +1,47 @@
+#pragma once
+
+#include "model_checker.h"
+#include "sites.h"
+
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace mocheck {
+
+/// The values are the exit codes of the command-line program.
+enum class Verdict {
+    safe = 0,
+    too_weak = 1,
+    other_bug = 2,
+    cause_unknown = 3,
+    model_dependent = 4,
+    inconclusive = 5,
+};
+
+std::string_view name(Verdict verdict);
+
+struct Strengthening {
+    Site site;
+    Order needed;
+};
+
+using Fix = std::vector<Strengthening>; // changes that are needed together
+
+struct Report {
+    std::string file;
+    Verdict verdict = Verdict::inconclusive;
+    std::string reason;
+    std::optional<Failure> failure;
+    std::vector<Fix> fixes; // alternatives; any one is enough
+    std::vector<std::string> notes;
+};
+
+/// Flags used for every program of this language.
+std::vector<std::string> default_flags(const std::filesystem::path &path);
+
+Report analyse(const std::filesystem::path &path, const Options &options);
+
+} // namespace mocheck
