@@ -1,24 +1,24 @@
 // AST half: find const std::map variables, prove that the initialiser is
 // constant and that no code can modify the elements, and record the contents.
 // Every rule is an allow-list. Anything not recognised rejects the map.
-#include "const-map-fold/plugin/Action.h"
-#include "const-map-fold/plugin/Consumer.h"
-#include "const-map-fold/plugin/ImmutabilityChecker.h"
-#include "const-map-fold/plugin/InitReader.h"
-#include "const-map-fold/plugin/MapInfo.h"
-#include "clang/AST/ASTConsumer.h"
-#include "clang/AST/ASTContext.h"
-#include "clang/AST/DeclTemplate.h"
-#include "clang/AST/ExprCXX.h"
-#include "clang/AST/Mangle.h"
-#include "clang/AST/ParentMapContext.h"
-#include "clang/AST/RecordLayout.h"
-#include "clang/AST/RecursiveASTVisitor.h"
-#include "clang/Frontend/CompilerInstance.h"
-#include "clang/Frontend/FrontendPluginRegistry.h"
-#include "llvm/ADT/DenseSet.h"
-#include "llvm/ADT/StringSwitch.h"
 #include <algorithm>
+#include <clang/AST/ASTConsumer.h>
+#include <clang/AST/ASTContext.h>
+#include <clang/AST/DeclTemplate.h>
+#include <clang/AST/ExprCXX.h>
+#include <clang/AST/Mangle.h>
+#include <clang/AST/ParentMapContext.h>
+#include <clang/AST/RecordLayout.h>
+#include <clang/AST/RecursiveASTVisitor.h>
+#include <clang/Frontend/CompilerInstance.h>
+#include <clang/Frontend/FrontendPluginRegistry.h>
+#include <const-map-fold/plugin/Action.h>
+#include <const-map-fold/plugin/Consumer.h>
+#include <const-map-fold/plugin/ImmutabilityChecker.h>
+#include <const-map-fold/plugin/InitReader.h>
+#include <const-map-fold/plugin/MapInfo.h>
+#include <llvm/ADT/DenseSet.h>
+#include <llvm/ADT/StringSwitch.h>
 #include <optional>
 
 using namespace clang;

@@ -1,7 +1,7 @@
 // Builds one program with and without the plugin and compares what the two print.
 #pragma once
-#include "two-phase-opt/tests/cases.h"
-#include "two-phase-opt/tools/clang.h"
+#include <two-phase-opt/tests/cases.h>
+#include <two-phase-opt/tools/clang.h>
 
 inline const fs::path Cases = fs::path(AIREC_SOURCE_DIR) / "tests/cases";
 inline fs::path BinDir; // where the plugin is; set by main

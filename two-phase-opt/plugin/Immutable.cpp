@@ -5,14 +5,14 @@
 // with the exact set of places it can point to. Reads are fine. Anything that
 // could write, free, or hide the pointer from this analysis is a rejection.
 // It knows nothing about containers; only a few library functions by name.
-#include "two-phase-opt/plugin/Follow.h"
-#include "two-phase-opt/plugin/TwoPhase.h"
-#include "llvm/IR/InstIterator.h"
-#include "llvm/IR/Instructions.h"
-#include "llvm/IR/IntrinsicInst.h"
-#include "llvm/IR/Operator.h"
-#include "llvm/Transforms/Utils/Cloning.h"
+#include <llvm/IR/InstIterator.h>
+#include <llvm/IR/Instructions.h>
+#include <llvm/IR/IntrinsicInst.h>
+#include <llvm/IR/Operator.h>
+#include <llvm/Transforms/Utils/Cloning.h>
 #include <numeric>
+#include <two-phase-opt/plugin/Follow.h>
+#include <two-phase-opt/plugin/TwoPhase.h>
 using namespace llvm;
 
 namespace {

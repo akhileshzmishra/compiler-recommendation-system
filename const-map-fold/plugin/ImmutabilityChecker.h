@@ -1,6 +1,6 @@
 // Proves that no code can modify the elements of a map.
 #pragma once
-#include "const-map-fold/plugin/Collector.h"
+#include <const-map-fold/plugin/Collector.h>
 #include <utility>
 #include <vector>
 

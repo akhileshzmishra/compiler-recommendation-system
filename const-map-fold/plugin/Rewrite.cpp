@@ -3,20 +3,20 @@
 //   2. removes the run-time construction and destruction,
 //   3. redirects at/find/count/contains to a generated switch.
 // LLVM's normal passes then fold constant keys and lower the switch.
-#include "const-map-fold/plugin/ConstMapFoldPass.h"
-#include "const-map-fold/plugin/MapInfo.h"
-#include "const-map-fold/plugin/Rewriter.h"
-#include "llvm/IR/Constants.h"
-#include "llvm/IR/IRBuilder.h"
-#include "llvm/IR/InstIterator.h"
-#include "llvm/IR/Module.h"
-#include "llvm/IR/PassManager.h"
-#include "llvm/Passes/PassBuilder.h"
-#if __has_include("llvm/Passes/PassPlugin.h")
-#include "llvm/Passes/PassPlugin.h"
+#include <const-map-fold/plugin/ConstMapFoldPass.h>
+#include <const-map-fold/plugin/MapInfo.h>
+#include <const-map-fold/plugin/Rewriter.h>
+#include <llvm/IR/Constants.h>
+#include <llvm/IR/IRBuilder.h>
+#include <llvm/IR/InstIterator.h>
+#include <llvm/IR/Module.h>
+#include <llvm/IR/PassManager.h>
+#include <llvm/Passes/PassBuilder.h>
+#if __has_include(<llvm/Passes/PassPlugin.h>)
+#include <llvm/Passes/PassPlugin.h>
 #endif
-#include "llvm/Support/MathExtras.h"
-#include "llvm/Support/raw_ostream.h"
+#include <llvm/Support/MathExtras.h>
+#include <llvm/Support/raw_ostream.h>
 
 using namespace llvm;
 

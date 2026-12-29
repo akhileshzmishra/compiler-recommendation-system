@@ -1,9 +1,9 @@
 // Examines every map in a file and records those that can be folded.
 #pragma once
-#include "const-map-fold/plugin/Collector.h"
-#include "const-map-fold/plugin/MapInfo.h"
-#include "clang/AST/ASTConsumer.h"
-#include "clang/Frontend/CompilerInstance.h"
+#include <clang/AST/ASTConsumer.h>
+#include <clang/Frontend/CompilerInstance.h>
+#include <const-map-fold/plugin/Collector.h>
+#include <const-map-fold/plugin/MapInfo.h>
 #include <string>
 
 namespace cmf {

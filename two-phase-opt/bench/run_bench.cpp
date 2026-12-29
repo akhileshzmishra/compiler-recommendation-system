@@ -1,5 +1,5 @@
 // Nanoseconds per call: plain Clang on the left, both phases on the right.
-#include "two-phase-opt/tools/clang.h"
+#include <two-phase-opt/tools/clang.h>
 
 static fs::path BinDir;
 

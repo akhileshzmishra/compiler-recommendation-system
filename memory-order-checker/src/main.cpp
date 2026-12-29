@@ -5,8 +5,8 @@
 // passes, and reports the smallest change it found as the operations that are
 // too weak.
 
-#include "memory-order-checker/src/analysis.h"
-#include "memory-order-checker/src/report.h"
+#include <memory-order-checker/src/analysis.h>
+#include <memory-order-checker/src/report.h>
 
 #include <llvm/ADT/SmallVector.h>
 #include <llvm/Support/Allocator.h>

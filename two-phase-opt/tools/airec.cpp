@@ -1,6 +1,6 @@
 // Runs the two model phases for one C++ file, then builds it.
-#include "two-phase-opt/tools/clang.h"
-#include "two-phase-opt/tools/prompts.h"
+#include <two-phase-opt/tools/clang.h>
+#include <two-phase-opt/tools/prompts.h>
 
 static constexpr const char *Usage =
     R"(airec suggest file.cpp [clang flags]   recommend: source facts -> recommendations

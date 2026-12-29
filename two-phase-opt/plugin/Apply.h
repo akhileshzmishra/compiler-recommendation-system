@@ -1,8 +1,8 @@
 // The apply phase: the two passes that check recommendations and change the IR.
 #pragma once
-#include "llvm/IR/PassManager.h"
-#include "llvm/IR/ValueHandle.h"
-#include "llvm/Passes/PassBuilder.h"
+#include <llvm/IR/PassManager.h>
+#include <llvm/IR/ValueHandle.h>
+#include <llvm/Passes/PassBuilder.h>
 #include <memory>
 #include <vector>
 

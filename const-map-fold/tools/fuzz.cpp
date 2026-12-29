@@ -1,9 +1,9 @@
 // Random constant maps. The generated program checks every rewritten lookup
 // against an ordinary map built at run time from the same data.
 //   fuzz SEED [MAPS] [COMPILER FLAGS...]      default: 40 maps, -O2
-#include "const-map-fold/tools/process.hpp"
 #include <algorithm>
 #include <array>
+#include <const-map-fold/tools/process.hpp>
 #include <cstdint>
 #include <exception>
 #include <limits>

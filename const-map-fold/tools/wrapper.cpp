@@ -4,8 +4,8 @@
 //   MAPFOLD_TRUST=1   assume nobody const_casts an element (skips the proof)
 //   MAPFOLD_SO        plugin to load, if not the one next to this program
 //   CLANGXX           compiler to run, if not clang++-20
-#include "const-map-fold/tools/process.hpp"
 #include <cerrno>
+#include <const-map-fold/tools/process.hpp>
 #include <cstring>
 #include <print>
 

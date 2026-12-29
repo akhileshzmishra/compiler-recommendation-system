@@ -1,7 +1,7 @@
-#include "memory-order-checker/src/sites.h"
+#include <memory-order-checker/src/sites.h>
 
-#include "memory-order-checker/src/find_orders.h"
-#include "memory-order-checker/src/model_checker.h"
+#include <memory-order-checker/src/find_orders.h>
+#include <memory-order-checker/src/model_checker.h>
 
 #include <clang/AST/ASTConsumer.h>
 #include <clang/AST/ASTContext.h>

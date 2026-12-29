@@ -1,12 +1,12 @@
 // The recommend phase: describes declarations and attaches recommendations to them.
 #pragma once
-#include "clang/AST/ASTConsumer.h"
-#include "clang/AST/Mangle.h"
-#include "clang/AST/RecursiveASTVisitor.h"
-#include "clang/Frontend/CompilerInstance.h"
-#include "clang/Frontend/FrontendPluginRegistry.h"
-#include "llvm/ADT/StringMap.h"
-#include "llvm/Support/JSON.h"
+#include <clang/AST/ASTConsumer.h>
+#include <clang/AST/Mangle.h>
+#include <clang/AST/RecursiveASTVisitor.h>
+#include <clang/Frontend/CompilerInstance.h>
+#include <clang/Frontend/FrontendPluginRegistry.h>
+#include <llvm/ADT/StringMap.h>
+#include <llvm/Support/JSON.h>
 #include <map>
 #include <memory>
 #include <string>

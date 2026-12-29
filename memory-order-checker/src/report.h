@@ -1,6 +1,6 @@
 #pragma once
 
-#include "memory-order-checker/src/analysis.h"
+#include <memory-order-checker/src/analysis.h>
 
 #include <span>
 #include <string>

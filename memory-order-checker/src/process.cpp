@@ -1,11 +1,11 @@
-#include "memory-order-checker/src/process.h"
+#include <memory-order-checker/src/process.h>
 
-#include "memory-order-checker/src/fd.h"
 #include <array>
 #include <cerrno>
 #include <csignal>
 #include <cstdlib>
 #include <fcntl.h>
+#include <memory-order-checker/src/fd.h>
 #include <poll.h>
 #include <spawn.h>
 #include <sys/wait.h>
