@@ -1,8 +1,8 @@
 // Reads a prompt on stdin and prints Claude's answer, for use as AIREC_MODEL.
 // The prompt, which contains source code, is sent to api.anthropic.com.
-#include "two-phase-opt/tools/claude.h"
 #include <iostream>
 #include <iterator>
+#include <two-phase-opt/tools/claude.h>
 
 int main() try {
   ClaudeOptions O;

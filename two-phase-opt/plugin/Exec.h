@@ -1,7 +1,7 @@
 // Symbolic execution of one integer function. Used by whyNotEquivalent in Prove.cpp.
 #pragma once
-#include "llvm/ADT/APInt.h"
-#include "llvm/IR/Function.h"
+#include <llvm/ADT/APInt.h>
+#include <llvm/IR/Function.h>
 #include <map>
 #include <optional>
 #include <string>

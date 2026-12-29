@@ -1,6 +1,6 @@
-#include "memory-order-checker/src/fix_search.h"
+#include <memory-order-checker/src/fix_search.h>
 
-#include "memory-order-checker/src/parallel.h"
+#include <memory-order-checker/src/parallel.h>
 
 #include <algorithm>
 #include <iterator>

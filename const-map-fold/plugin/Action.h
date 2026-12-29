@@ -1,6 +1,6 @@
 // The Clang plugin action: reads the options and starts the Consumer.
 #pragma once
-#include "clang/Frontend/FrontendPluginRegistry.h"
+#include <clang/Frontend/FrontendPluginRegistry.h>
 #include <memory>
 #include <string>
 #include <vector>

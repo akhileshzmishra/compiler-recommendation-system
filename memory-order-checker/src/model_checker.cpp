@@ -1,7 +1,7 @@
-#include "memory-order-checker/src/model_checker.h"
+#include <memory-order-checker/src/model_checker.h>
 
-#include "memory-order-checker/src/process.h"
-#include "memory-order-checker/src/temp_dir.h"
+#include <memory-order-checker/src/process.h>
+#include <memory-order-checker/src/temp_dir.h>
 
 #include <algorithm>
 #include <charconv>

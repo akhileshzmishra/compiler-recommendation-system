@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-#include "maps.inc" // generated: dense16, sparse16, sparse256, sparse4096, str16, str256
+#include <maps.inc> // generated: dense16, sparse16, sparse256, sparse4096, str16, str256
 #define NOINLINE __attribute__((noinline))
 template <class F> void run(const char *name, F f) {
   double best = 1e9;

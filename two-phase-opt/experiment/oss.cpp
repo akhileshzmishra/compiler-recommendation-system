@@ -2,10 +2,10 @@
 //
 //   oss prepare  SOURCES WORK   pick the files, describe them, try the simple rules, write WORK/questions.json
 //   oss evaluate WORK ANSWERS   check the model's answers and compare them with the simple rules
-#include "two-phase-opt/tools/clang.h"
-#include "two-phase-opt/tools/prompts.h"
 #include <regex>
 #include <set>
+#include <two-phase-opt/tools/clang.h>
+#include <two-phase-opt/tools/prompts.h>
 
 static fs::path BinDir;
 struct Library {

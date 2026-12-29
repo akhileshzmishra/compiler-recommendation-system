@@ -2,9 +2,9 @@
 //   answers:    damages correct rewrite answers at random. Whatever the checker
 //               accepts must still print the same results.
 //   containers: random contents, types and lookups, frozen and compared.
-#include "two-phase-opt/tests/compare.h"
 #include <random>
 #include <regex>
+#include <two-phase-opt/tests/compare.h>
 
 struct Random {
   std::mt19937_64 G;

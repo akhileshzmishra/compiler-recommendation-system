@@ -1,7 +1,7 @@
 // Compiles every case with and without the plugin and compares what it prints.
 //   safe:           the listed number of changes must be applied, and the output must not change
 //   freeze, advice: nothing may be applied, and the output must not change
-#include "two-phase-opt/tests/compare.h"
+#include <two-phase-opt/tests/compare.h>
 
 struct Job {
   std::string Kind;

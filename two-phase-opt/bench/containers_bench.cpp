@@ -1,6 +1,6 @@
 // Prints nanoseconds per call for each function in the two test files.
 #define main other_main
-#include "two-phase-opt/tests/cases/containers.cpp"
+#include <two-phase-opt/tests/cases/containers.cpp>
 #undef main
 #include <algorithm>
 #include <chrono>

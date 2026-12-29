@@ -2,11 +2,11 @@
 //
 // Usage: compare_herd7 <herd7 binary> <its herd/libdir directory>
 
-#include "memory-order-checker/src/analysis.h"
-#include "memory-order-checker/src/model_checker.h"
-#include "memory-order-checker/src/parallel.h"
-#include "memory-order-checker/src/process.h"
-#include "memory-order-checker/src/sites.h"
+#include <memory-order-checker/src/analysis.h>
+#include <memory-order-checker/src/model_checker.h>
+#include <memory-order-checker/src/parallel.h>
+#include <memory-order-checker/src/process.h>
+#include <memory-order-checker/src/sites.h>
 
 #include <algorithm>
 #include <array>

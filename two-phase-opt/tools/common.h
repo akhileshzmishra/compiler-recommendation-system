@@ -1,7 +1,6 @@
 // Small helpers shared by the command line tools and the tests: files, temporary
 // directories and child processes. POSIX only.
 #pragma once
-#include "nlohmann/json.hpp"
 #include <atomic>
 #include <chrono>
 #include <csignal>
@@ -15,6 +14,7 @@
 #include <functional>
 #include <map>
 #include <mutex>
+#include <nlohmann/json.hpp>
 #include <optional>
 #include <spawn.h>
 #include <sstream>
