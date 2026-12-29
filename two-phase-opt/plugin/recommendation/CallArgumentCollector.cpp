@@ -15,8 +15,11 @@ bool CallArgumentCollector::VisitCallExpr(CallExpr *Call) {
     const Expr *Argument = Call->getArg(Index);
     Expr::EvalResult Evaluated;
     if (Argument->getType()->isIntegralOrEnumerationType() && !Argument->isValueDependent() &&
-        Argument->EvaluateAsInt(Evaluated, d_context) && Evaluated.Val.getInt().getSignificantBits() <= 64)
-      ++Calls.d_constantArguments[Index][Evaluated.Val.getInt().getExtValue()];
+        Argument->EvaluateAsInt(Evaluated, d_context) && Evaluated.Val.getInt().getSignificantBits() <= 64) {
+      // Unsigned values from 2^63 on, such as std::string::npos, wrap to negative ones.
+      const llvm::APSInt Value = Evaluated.Val.getInt().extOrTrunc(64);
+      ++Calls.d_constantArguments[Index][Value.getSExtValue()];
+    }
   }
   return true;
 }
