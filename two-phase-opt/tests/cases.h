@@ -1,5 +1,6 @@
 // The programs used by run_tests. Freezing any of the first group, or following any
 // of the advice in the second group, would be wrong or useless.
+// clang-format off: these are test inputs, kept exactly as written.
 #pragma once
 
 inline constexpr const char *Includes = R"~(#include <cstdint>
