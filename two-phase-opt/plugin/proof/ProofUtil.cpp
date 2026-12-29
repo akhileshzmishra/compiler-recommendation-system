@@ -1,8 +1,8 @@
 #include <llvm/Transforms/Utils/Cloning.h>
 #include <two-phase-opt/common/SafeExecute.h>
-#include <two-phase-opt/plugin/PointerTracker.h>
-#include <two-phase-opt/plugin/ProofUtil.h>
-#include <two-phase-opt/plugin/SymbolicExecutor.h>
+#include <two-phase-opt/plugin/proof/PointerTracker.h>
+#include <two-phase-opt/plugin/proof/ProofUtil.h>
+#include <two-phase-opt/plugin/proof/SymbolicExecutor.h>
 using namespace llvm;
 
 namespace airec {

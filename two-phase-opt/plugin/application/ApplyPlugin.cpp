@@ -1,7 +1,7 @@
 // Apply phase: runs on LLVM IR. This file registers its two passes with LLVM.
 #include <llvm/Passes/PassPlugin.h>
-#include <two-phase-opt/plugin/FreezePass.h>
-#include <two-phase-opt/plugin/RecommendationPass.h>
+#include <two-phase-opt/plugin/application/FreezePass.h>
+#include <two-phase-opt/plugin/application/RecommendationPass.h>
 using namespace llvm;
 
 extern "C" LLVM_ATTRIBUTE_WEAK PassPluginLibraryInfo llvmGetPassPluginInfo() {

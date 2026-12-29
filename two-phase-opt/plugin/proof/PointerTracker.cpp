@@ -8,7 +8,7 @@
 #include <llvm/IR/Module.h>
 #include <llvm/IR/Operator.h>
 #include <numeric>
-#include <two-phase-opt/plugin/PointerTracker.h>
+#include <two-phase-opt/plugin/proof/PointerTracker.h>
 using namespace llvm;
 
 namespace {

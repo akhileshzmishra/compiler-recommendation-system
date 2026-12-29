@@ -8,7 +8,7 @@
 #include <llvm/Support/JSON.h>
 #include <optional>
 #include <string>
-#include <two-phase-opt/plugin/ApplyResult.h>
+#include <two-phase-opt/plugin/application/ApplyResult.h>
 #include <vector>
 
 namespace airec {

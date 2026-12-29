@@ -7,7 +7,7 @@
 #include <memory>
 #include <optional>
 #include <string>
-#include <two-phase-opt/plugin/ApplyState.h>
+#include <two-phase-opt/plugin/application/ApplyState.h>
 #include <utility>
 #include <vector>
 

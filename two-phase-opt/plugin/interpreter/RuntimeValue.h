@@ -1,7 +1,7 @@
 // The value of one LLVM IR value while the interpreter runs.
 #pragma once
 #include <llvm/ADT/APInt.h>
-#include <two-phase-opt/plugin/MemoryAddress.h>
+#include <two-phase-opt/plugin/interpreter/MemoryAddress.h>
 #include <utility>
 #include <vector>
 

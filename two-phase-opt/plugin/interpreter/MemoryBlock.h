@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <llvm/IR/GlobalValue.h>
 #include <map>
-#include <two-phase-opt/plugin/MemoryAddress.h>
+#include <two-phase-opt/plugin/interpreter/MemoryAddress.h>
 #include <vector>
 
 namespace airec {

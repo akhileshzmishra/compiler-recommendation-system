@@ -2,10 +2,11 @@
 #include <llvm/IR/Module.h>
 #include <llvm/Transforms/Utils/ModuleUtils.h>
 #include <set>
-#include <two-phase-opt/plugin/ApplyUtil.h>
-#include <two-phase-opt/plugin/FunctionOptimizer.h>
-#include <two-phase-opt/plugin/ObjectFreezer.h>
-#include <two-phase-opt/plugin/RecommendationPass.h>
+#include <two-phase-opt/plugin/application/ApplyUtil.h>
+#include <two-phase-opt/plugin/application/FunctionOptimizer.h>
+#include <two-phase-opt/plugin/application/ObjectFreezer.h>
+#include <two-phase-opt/plugin/application/RecommendationPass.h>
+#include <two-phase-opt/plugin/common/PluginUtil.h>
 using namespace llvm;
 
 namespace airec {
@@ -24,7 +25,7 @@ std::vector<RecommendationPass::Recommendation> RecommendationPass::takeRecommen
     if (TextGlobal && TextGlobal->hasInitializer())
       if (auto *Data = dyn_cast<ConstantDataSequential>(TextGlobal->getInitializer()); Data && Data->isCString())
         Text = Data->getAsCString();
-    if (!Target || !Text.consume_front("airec:")) {
+    if (!Target || !Text.consume_front(PluginUtil::AnnotationPrefix)) {
       OtherAnnotations.push_back(Annotation);
       continue;
     }
@@ -60,7 +61,7 @@ std::optional<std::string> RecommendationPass::planFreeze(GlobalVariable *Object
 
 PreservedAnalyses RecommendationPass::run(Module &Module, ModuleAnalysisManager &Analyses) {
   std::vector<Recommendation> Recommendations = takeRecommendations(Module);
-  if (ApplyUtil::getEnvironment("AIREC_TRY_ALL"))
+  if (PluginUtil::getEnvironment("AIREC_TRY_ALL"))
     for (GlobalVariable &Global : Module.globals())
       if (Global.hasLocalLinkage() && !Global.isConstant() && ObjectFreezer::findInitializer(&Global))
         Recommendations.push_back({&Global, json::Object{{"kind", "freeze"}}});

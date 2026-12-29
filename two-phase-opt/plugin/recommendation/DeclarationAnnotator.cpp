@@ -4,9 +4,9 @@
 #include <llvm/ADT/StringExtras.h>
 #include <llvm/Support/MD5.h>
 #include <llvm/Support/MemoryBuffer.h>
-#include <llvm/Support/Process.h>
-#include <two-phase-opt/plugin/CallArgumentCollector.h>
-#include <two-phase-opt/plugin/DeclarationAnnotator.h>
+#include <two-phase-opt/plugin/common/PluginUtil.h>
+#include <two-phase-opt/plugin/recommendation/CallArgumentCollector.h>
+#include <two-phase-opt/plugin/recommendation/DeclarationAnnotator.h>
 using namespace clang;
 namespace json = llvm::json;
 
@@ -14,18 +14,15 @@ namespace airec {
 
 DeclarationAnnotator::DeclarationAnnotator(CompilerInstance &Compiler)
     : d_compiler(Compiler),
-      d_mangler(ItaniumMangleContext::create(Compiler.getASTContext(), Compiler.getDiagnostics())),
-      d_isReporting(llvm::sys::Process::GetEnv("AIREC_REPORT").has_value()) {
-  if (auto RequestPath = llvm::sys::Process::GetEnv("AIREC_REQUESTS")) {
+      d_mangler(ItaniumMangleContext::create(Compiler.getASTContext(), Compiler.getDiagnostics())) {
+  if (auto RequestPath = PluginUtil::getEnvironment("AIREC_REQUESTS")) {
     std::error_code Error;
     d_requestFile = std::make_unique<llvm::raw_fd_ostream>(*RequestPath, Error);
   }
-  if (auto RecommendationPath = llvm::sys::Process::GetEnv("AIREC_RECS")) loadRecommendations(*RecommendationPath);
+  if (auto RecommendationPath = PluginUtil::getEnvironment("AIREC_RECS")) loadRecommendations(*RecommendationPath);
 }
 
-void DeclarationAnnotator::report(const llvm::Twine &Message) const {
-  if (d_isReporting) llvm::errs() << "recommend: " << Message << "\n";
-}
+void DeclarationAnnotator::report(const llvm::Twine &Message) { PluginUtil::report("recommend", Message); }
 
 void DeclarationAnnotator::loadRecommendations(const std::string &Path) {
   auto File = llvm::MemoryBuffer::getFile(Path);
@@ -88,7 +85,7 @@ void DeclarationAnnotator::attachRecommendation(ValueDecl *Declaration, const js
   if (auto Index = Recommendation.getInteger("param");
       Function && Index && *Index >= 0 && uint64_t(*Index) < Function->getNumParams())
     Attached["param_name"] = Function->getParamDecl(*Index)->getName();
-  std::string Annotation = "airec:";
+  std::string Annotation = PluginUtil::AnnotationPrefix.str();
   llvm::raw_string_ostream(Annotation) << json::Value(std::move(Attached));
   Declaration->addAttr(AnnotateAttr::CreateImplicit(d_compiler.getASTContext(), Annotation, nullptr, 0));
 }

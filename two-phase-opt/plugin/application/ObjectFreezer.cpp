@@ -1,8 +1,8 @@
 #include <llvm/IR/Constants.h>
 #include <llvm/IR/Instructions.h>
-#include <two-phase-opt/plugin/IrInterpreter.h>
-#include <two-phase-opt/plugin/ObjectFreezer.h>
-#include <two-phase-opt/plugin/ProofUtil.h>
+#include <two-phase-opt/plugin/application/ObjectFreezer.h>
+#include <two-phase-opt/plugin/interpreter/IrInterpreter.h>
+#include <two-phase-opt/plugin/proof/ProofUtil.h>
 using namespace llvm;
 
 namespace airec {
