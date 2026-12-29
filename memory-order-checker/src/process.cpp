@@ -1,5 +1,6 @@
 #include "process.h"
 
+#include "fd.h"
 #include <array>
 #include <cerrno>
 #include <csignal>
@@ -14,22 +15,12 @@
 extern char **environ;
 
 namespace mocheck {
+
+void Fd::reset() {
+  if (fd_ >= 0) close(std::exchange(fd_, -1));
+}
+
 namespace {
-
-class Fd {
-public:
-  explicit Fd(int fd) : fd_(fd) {}
-  ~Fd() { reset(); }
-  Fd(const Fd &) = delete;
-  Fd &operator=(const Fd &) = delete;
-  int get() const { return fd_; }
-  void reset() {
-    if (fd_ >= 0) close(std::exchange(fd_, -1));
-  }
-
-private:
-  int fd_;
-};
 
 /// Read until end of file. Returns false if the deadline passes first.
 bool read_all(int fd, std::chrono::steady_clock::time_point deadline, std::string &out) {

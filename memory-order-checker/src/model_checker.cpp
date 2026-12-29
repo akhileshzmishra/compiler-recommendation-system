@@ -1,6 +1,7 @@
 #include "model_checker.h"
 
 #include "process.h"
+#include "temp_dir.h"
 
 #include <algorithm>
 #include <charconv>
@@ -22,24 +23,20 @@ namespace fs = std::filesystem;
 
 std::string shim_dir() { return env_or("MOCHECK_SHIM", MOCHECK_SHIM_DIR); }
 
-class TempDir {
-public:
-  TempDir() {
-    std::string pattern = (fs::temp_directory_path() / "mocheck-XXXXXX").string();
-    if (!mkdtemp(pattern.data())) throw std::system_error(errno, std::generic_category(), "mkdtemp");
-    path_ = pattern;
-  }
-  ~TempDir() {
-    std::error_code ignored;
-    fs::remove_all(path_, ignored);
-  }
-  TempDir(const TempDir &) = delete;
-  TempDir &operator=(const TempDir &) = delete;
-  const fs::path &path() const { return path_; }
+} // namespace
 
-private:
-  fs::path path_;
-};
+TempDir::TempDir() {
+  std::string pattern = (fs::temp_directory_path() / "mocheck-XXXXXX").string();
+  if (!mkdtemp(pattern.data())) throw std::system_error(errno, std::generic_category(), "mkdtemp");
+  path_ = pattern;
+}
+
+TempDir::~TempDir() {
+  std::error_code ignored;
+  fs::remove_all(path_, ignored);
+}
+
+namespace {
 
 /// Replace every character that could mean something to a shell.
 std::string shell_safe_name(std::string name) {

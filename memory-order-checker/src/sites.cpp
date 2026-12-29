@@ -1,5 +1,6 @@
 #include "sites.h"
 
+#include "find_orders.h"
 #include "model_checker.h"
 
 #include <clang/AST/ASTConsumer.h>
@@ -114,70 +115,36 @@ std::string line_text(const std::string &src, std::size_t offset) {
   return line;
 }
 
-class OrderVisitor : public clang::RecursiveASTVisitor<OrderVisitor> {
-public:
-  OrderVisitor(const clang::SourceManager &sources, std::set<std::size_t> &offsets)
-      : sources_(sources), offsets_(offsets) {}
-
-  bool shouldVisitTemplateInstantiations() const { return true; }
-
-  bool VisitDeclRefExpr(clang::DeclRefExpr *ref) {
-    const clang::IdentifierInfo *id = ref->getDecl()->getIdentifier();
-    const auto loc = sources_.getSpellingLoc(ref->getLocation());
-    if (id && id->getName().starts_with(order_prefix) && sources_.isWrittenInMainFile(loc))
-      offsets_.insert(sources_.getFileOffset(loc));
-    return true;
-  }
-
-private:
-  const clang::SourceManager &sources_;
-  std::set<std::size_t> &offsets_;
-};
-
-class OrderConsumer : public clang::ASTConsumer {
-public:
-  OrderConsumer(std::set<std::size_t> &offsets, std::string &text) : offsets_(offsets), text_(text) {}
-
-  void HandleTranslationUnit(clang::ASTContext &context) override {
-    const auto &sources = context.getSourceManager();
-    text_ = sources.getBufferData(sources.getMainFileID()).str();
-    OrderVisitor(sources, offsets_).TraverseDecl(context.getTranslationUnitDecl());
-  }
-
-private:
-  std::set<std::size_t> &offsets_;
-  std::string &text_;
-};
-
-/// Runs OrderConsumer and sends everything Clang prints to `messages`.
-class FindOrders : public clang::tooling::FrontendActionFactory {
-public:
-  FindOrders(std::set<std::size_t> &offsets, std::string &text, llvm::raw_ostream &messages)
-      : offsets_(offsets), text_(text), messages_(messages) {}
-
-  std::unique_ptr<clang::FrontendAction> create() override { return std::make_unique<Action>(*this); }
-
-private:
-  struct Action : clang::ASTFrontendAction {
-    FindOrders &out;
-    explicit Action(FindOrders &o) : out(o) {}
-
-    std::unique_ptr<clang::ASTConsumer> CreateASTConsumer(clang::CompilerInstance &, llvm::StringRef) override {
-      return std::make_unique<OrderConsumer>(out.offsets_, out.text_);
-    }
-
-    bool PrepareToExecuteAction(clang::CompilerInstance &compiler) override {
-      compiler.setVerboseOutputStream(out.messages_);
-      return true;
-    }
-  };
-
-  std::set<std::size_t> &offsets_;
-  std::string &text_;
-  llvm::raw_ostream &messages_;
-};
-
 } // namespace
+
+OrderVisitor::OrderVisitor(const clang::SourceManager &sources, std::set<std::size_t> &offsets)
+    : sources_(sources), offsets_(offsets) {}
+
+bool OrderVisitor::VisitDeclRefExpr(clang::DeclRefExpr *ref) {
+  const clang::IdentifierInfo *id = ref->getDecl()->getIdentifier();
+  const auto loc = sources_.getSpellingLoc(ref->getLocation());
+  if (id && id->getName().starts_with(order_prefix) && sources_.isWrittenInMainFile(loc))
+    offsets_.insert(sources_.getFileOffset(loc));
+  return true;
+}
+
+void OrderConsumer::HandleTranslationUnit(clang::ASTContext &context) {
+  const auto &sources = context.getSourceManager();
+  text_ = sources.getBufferData(sources.getMainFileID()).str();
+  OrderVisitor(sources, offsets_).TraverseDecl(context.getTranslationUnitDecl());
+}
+
+FindOrders::FindOrders(std::set<std::size_t> &offsets, std::string &text, llvm::raw_ostream &messages)
+    : offsets_(offsets), text_(text), messages_(messages) {}
+
+std::unique_ptr<clang::ASTConsumer> FindOrders::Action::CreateASTConsumer(clang::CompilerInstance &, llvm::StringRef) {
+  return std::make_unique<OrderConsumer>(out.offsets_, out.text_);
+}
+
+bool FindOrders::Action::PrepareToExecuteAction(clang::CompilerInstance &compiler) {
+  compiler.setVerboseOutputStream(out.messages_);
+  return true;
+}
 
 std::string_view name(Order order) { return order_names[std::to_underlying(order)]; }
 

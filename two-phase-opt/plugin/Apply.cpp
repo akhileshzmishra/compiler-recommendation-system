@@ -4,6 +4,7 @@
 //   table       run the function for every input in the range, keep the answers
 //   rewrite     take new IR from the model, prove it equal with Z3
 //   specialize  add a guarded fast path; the original stays behind the guard
+#include "Apply.h"
 #include "TwoPhase.h"
 #include "llvm/Analysis/BlockFrequencyInfo.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
@@ -24,6 +25,8 @@
 #include "llvm/Transforms/Utils/Local.h"
 #include "llvm/Transforms/Utils/ModuleUtils.h"
 using namespace llvm;
+using airec::Freeze;
+using airec::State;
 
 namespace {
 std::optional<std::string> env(const char *N) { return sys::Process::GetEnv(N); }
@@ -31,15 +34,6 @@ void say(const Twine &What, StringRef Sym, const Twine &Msg) {
   static bool On = env("AIREC_REPORT").has_value();
   if (On) errs() << "apply: " << What << " " << Sym << ": " << Msg << "\n";
 }
-
-struct Freeze {
-  WeakTrackingVH GV, Init;
-};
-struct State {
-  PassBuilder &PB;
-  std::vector<Freeze> Freezes;
-  State(PassBuilder &PB) : PB(PB) {}
-};
 
 void simplify(State &S, Function &F, FunctionAnalysisManager &FAM) {
   auto FPM = S.PB.buildFunctionSimplificationPipeline(OptimizationLevel::O2, ThinOrFullLTOPhase::None);
@@ -432,120 +426,116 @@ std::optional<std::string> freeze(GlobalVariable *GV, Function *Init, std::strin
 }
 
 // --- passes -----------------------------------------------------------------
-struct Early : PassInfoMixin<Early> {
-  std::shared_ptr<State> S;
-  Early(std::shared_ptr<State> S) : S(S) {}
-  static bool isRequired() { return true; }
-  PreservedAnalyses run(Module &M, ModuleAnalysisManager &MAM) {
-    std::vector<std::pair<GlobalValue *, json::Object>> Recs;
-    std::vector<Constant *> Keep;
-    auto *Ann = M.getGlobalVariable("llvm.global.annotations");
-    if (Ann && Ann->hasInitializer())
-      for (Use &U : cast<ConstantArray>(Ann->getInitializer())->operands()) {
-        auto *E = cast<ConstantStruct>(U.get());
-        StringRef Str;
-        auto *G = dyn_cast<GlobalValue>(E->getOperand(0)->stripPointerCasts());
-        auto *T = dyn_cast<GlobalVariable>(E->getOperand(1)->stripPointerCasts());
-        if (T && T->hasInitializer())
-          if (auto *D = dyn_cast<ConstantDataSequential>(T->getInitializer()); D && D->isCString())
-            Str = D->getAsCString();
-        if (!G || !Str.consume_front("airec:")) {
-          Keep.push_back(E);
-          continue;
-        }
-        auto V = json::parse(Str);
-        if (!V) {
-          consumeError(V.takeError());
-          continue;
-        }
-        if (auto *O = V->getAsObject()) Recs.push_back({G, *O});
-      }
-    if (Ann && !Recs.empty()) {
-      Ann->eraseFromParent();
-      if (!Keep.empty()) {
-        auto *AT = ArrayType::get(Keep[0]->getType(), Keep.size());
-        auto *N = new GlobalVariable(M, AT, false, GlobalValue::AppendingLinkage, ConstantArray::get(AT, Keep),
-                                     "llvm.global.annotations");
-        N->setSection("llvm.metadata");
-      }
-    }
-    if (env("AIREC_TRY_ALL"))
-      for (GlobalVariable &G : M.globals())
-        if (G.hasLocalLinkage() && !G.isConstant() && initialiserOf(&G))
-          Recs.push_back({&G, json::Object{{"kind", "freeze"}}});
-    if (Recs.empty()) return PreservedAnalyses::all();
-    auto &FAM = MAM.getResult<FunctionAnalysisManagerModuleProxy>(M).getManager();
-    std::set<GlobalValue *> Seen;
-    for (auto &[G, R] : Recs) {
-      std::string Sym = G->getName().str(), Kind = R.getString("kind").value_or("").str(), Done;
-      auto *F = dyn_cast<Function>(G);
-      auto *GV = dyn_cast<GlobalVariable>(G);
-      std::optional<std::string> Why;
-      if (!Seen.insert(G).second)
-        Why = "only one recommendation per symbol is supported";
-      else if (F && F->isInterposable())
-        Why = "another file may replace this function";
-      else if (Kind == "freeze" && GV) {
-        Why = planFreeze(*S, GV);
-        if (!Why) continue;
-      } else if (Kind == "table" && F)
-        Why = table(*S, F, R, FAM, Done);
-      else if (Kind == "rewrite" && F)
-        Why = rewrite(*S, F, Sym, R, FAM, Done);
-      else if (Kind == "specialize" && F)
-        Why = specialize(*S, F, Sym, R, FAM, Done);
-      else
-        Why = "this kind of recommendation is not known here";
-      say(Why ? "rejected" : "applied", Sym, Twine(Kind) + ", " + (Why ? *Why : Done));
-    }
-    return PreservedAnalyses::none();
-  }
-};
-struct Middle : PassInfoMixin<Middle> { // after inlining, before vectorising
-  std::shared_ptr<State> S;
-  Middle(std::shared_ptr<State> S) : S(S) {}
-  static bool isRequired() { return true; }
-  PreservedAnalyses run(Module &M, ModuleAnalysisManager &MAM) {
-    if (S->Freezes.empty()) return PreservedAnalyses::all();
-    std::vector<Freeze> Todo = std::move(S->Freezes);
-    S->Freezes.clear();
-    removeFromUsedLists(M, [&](Constant *C) { return any_of(Todo, [&](Freeze &F) { return (Value *)F.GV == C; }); });
-    std::set<Function *> All;
-    for (Freeze &Z : Todo) {
-      auto *GV = dyn_cast_or_null<GlobalVariable>(Z.GV);
-      auto *Init = dyn_cast_or_null<Function>(Z.Init);
-      if (!GV || !Init) continue;
-      std::string Sym = GV->getName().str(), Done;
-      std::vector<Function *> Touched;
-      std::optional<std::string> Why =
-          Init->hasOneUse() ? freeze(GV, Init, Done, Touched) : "its start-up code is used twice";
-      if (Why)
-        Init->removeFnAttr(Attribute::NoInline);
-      else
-        All.insert(Touched.begin(), Touched.end());
-      say(Why ? "rejected" : "applied", Sym, "freeze, " + (Why ? *Why : Done));
-    }
-    MAM.invalidate(M, PreservedAnalyses::none());
-    auto &FAM = MAM.getResult<FunctionAnalysisManagerModuleProxy>(M).getManager();
-    for (Function &F : M)
-      if (All.count(&F) && !F.isDeclaration()) simplify(*S, F, FAM);
-    ModulePassManager MPM;
-    MPM.addPass(GlobalOptPass());
-    MPM.addPass(GlobalDCEPass());
-    MPM.run(M, MAM);
-    return PreservedAnalyses::none();
-  }
-};
 } // namespace
+
+namespace airec {
+
+PreservedAnalyses Early::run(Module &M, ModuleAnalysisManager &MAM) {
+  std::vector<std::pair<GlobalValue *, json::Object>> Recs;
+  std::vector<Constant *> Keep;
+  auto *Ann = M.getGlobalVariable("llvm.global.annotations");
+  if (Ann && Ann->hasInitializer())
+    for (Use &U : cast<ConstantArray>(Ann->getInitializer())->operands()) {
+      auto *E = cast<ConstantStruct>(U.get());
+      StringRef Str;
+      auto *G = dyn_cast<GlobalValue>(E->getOperand(0)->stripPointerCasts());
+      auto *T = dyn_cast<GlobalVariable>(E->getOperand(1)->stripPointerCasts());
+      if (T && T->hasInitializer())
+        if (auto *D = dyn_cast<ConstantDataSequential>(T->getInitializer()); D && D->isCString())
+          Str = D->getAsCString();
+      if (!G || !Str.consume_front("airec:")) {
+        Keep.push_back(E);
+        continue;
+      }
+      auto V = json::parse(Str);
+      if (!V) {
+        consumeError(V.takeError());
+        continue;
+      }
+      if (auto *O = V->getAsObject()) Recs.push_back({G, *O});
+    }
+  if (Ann && !Recs.empty()) {
+    Ann->eraseFromParent();
+    if (!Keep.empty()) {
+      auto *AT = ArrayType::get(Keep[0]->getType(), Keep.size());
+      auto *N = new GlobalVariable(M, AT, false, GlobalValue::AppendingLinkage, ConstantArray::get(AT, Keep),
+                                   "llvm.global.annotations");
+      N->setSection("llvm.metadata");
+    }
+  }
+  if (env("AIREC_TRY_ALL"))
+    for (GlobalVariable &G : M.globals())
+      if (G.hasLocalLinkage() && !G.isConstant() && initialiserOf(&G))
+        Recs.push_back({&G, json::Object{{"kind", "freeze"}}});
+  if (Recs.empty()) return PreservedAnalyses::all();
+  auto &FAM = MAM.getResult<FunctionAnalysisManagerModuleProxy>(M).getManager();
+  std::set<GlobalValue *> Seen;
+  for (auto &[G, R] : Recs) {
+    std::string Sym = G->getName().str(), Kind = R.getString("kind").value_or("").str(), Done;
+    auto *F = dyn_cast<Function>(G);
+    auto *GV = dyn_cast<GlobalVariable>(G);
+    std::optional<std::string> Why;
+    if (!Seen.insert(G).second)
+      Why = "only one recommendation per symbol is supported";
+    else if (F && F->isInterposable())
+      Why = "another file may replace this function";
+    else if (Kind == "freeze" && GV) {
+      Why = planFreeze(*S, GV);
+      if (!Why) continue;
+    } else if (Kind == "table" && F)
+      Why = table(*S, F, R, FAM, Done);
+    else if (Kind == "rewrite" && F)
+      Why = rewrite(*S, F, Sym, R, FAM, Done);
+    else if (Kind == "specialize" && F)
+      Why = specialize(*S, F, Sym, R, FAM, Done);
+    else
+      Why = "this kind of recommendation is not known here";
+    say(Why ? "rejected" : "applied", Sym, Twine(Kind) + ", " + (Why ? *Why : Done));
+  }
+  return PreservedAnalyses::none();
+}
+
+PreservedAnalyses Middle::run(Module &M, ModuleAnalysisManager &MAM) {
+  if (S->Freezes.empty()) return PreservedAnalyses::all();
+  std::vector<Freeze> Todo = std::move(S->Freezes);
+  S->Freezes.clear();
+  removeFromUsedLists(M, [&](Constant *C) { return any_of(Todo, [&](Freeze &F) { return (Value *)F.GV == C; }); });
+  std::set<Function *> All;
+  for (Freeze &Z : Todo) {
+    auto *GV = dyn_cast_or_null<GlobalVariable>(Z.GV);
+    auto *Init = dyn_cast_or_null<Function>(Z.Init);
+    if (!GV || !Init) continue;
+    std::string Sym = GV->getName().str(), Done;
+    std::vector<Function *> Touched;
+    std::optional<std::string> Why =
+        Init->hasOneUse() ? freeze(GV, Init, Done, Touched) : "its start-up code is used twice";
+    if (Why)
+      Init->removeFnAttr(Attribute::NoInline);
+    else
+      All.insert(Touched.begin(), Touched.end());
+    say(Why ? "rejected" : "applied", Sym, "freeze, " + (Why ? *Why : Done));
+  }
+  MAM.invalidate(M, PreservedAnalyses::none());
+  auto &FAM = MAM.getResult<FunctionAnalysisManagerModuleProxy>(M).getManager();
+  for (Function &F : M)
+    if (All.count(&F) && !F.isDeclaration()) simplify(*S, F, FAM);
+  ModulePassManager MPM;
+  MPM.addPass(GlobalOptPass());
+  MPM.addPass(GlobalDCEPass());
+  MPM.run(M, MAM);
+  return PreservedAnalyses::none();
+}
+
+} // namespace airec
 
 extern "C" LLVM_ATTRIBUTE_WEAK PassPluginLibraryInfo llvmGetPassPluginInfo() {
   return {LLVM_PLUGIN_API_VERSION, "airec", "1", [](PassBuilder &PB) {
             auto S = std::make_shared<State>(PB);
             PB.registerPipelineStartEPCallback([S](ModulePassManager &MPM, OptimizationLevel L) {
-              if (L != OptimizationLevel::O0) MPM.addPass(Early(S));
+              if (L != OptimizationLevel::O0) MPM.addPass(airec::Early(S));
             });
             PB.registerOptimizerEarlyEPCallback([S](ModulePassManager &MPM, OptimizationLevel L, ThinOrFullLTOPhase) {
-              if (L != OptimizationLevel::O0) MPM.addPass(Middle(S));
+              if (L != OptimizationLevel::O0) MPM.addPass(airec::Middle(S));
             });
           }};
 }
