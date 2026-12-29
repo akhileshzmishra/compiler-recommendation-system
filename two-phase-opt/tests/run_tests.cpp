@@ -1,6 +1,7 @@
 // Compiles every case with and without the plugin and compares what it prints.
 //   safe:           the listed number of changes must be applied, and the output must not change
 //   freeze, advice: nothing may be applied, and the output must not change
+#include <two-phase-opt/common/SafeExecute.h>
 #include <two-phase-opt/tests/compare.h>
 
 struct Job {
@@ -77,11 +78,8 @@ int main(int Argc, char **Argv) {
     Add("advice", AdviceCases);
   }
   auto Verdicts = parallel(Jobs.size(), [&](size_t I) {
-    try {
-      return check(Jobs[I]);
-    } catch (const std::exception &E) {
-      return Verdict{E.what(), ""};
-    }
+    return airec::safeExecute([&] { return check(Jobs[I]); },
+                              [](const std::exception &E) { return Verdict{E.what(), ""}; });
   });
   size_t Bad = 0;
   for (size_t I = 0; I < Jobs.size(); I++) {

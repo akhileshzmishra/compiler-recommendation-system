@@ -4,10 +4,11 @@
 //   ask_all questions.json answers.json
 //
 // Finished answers are saved as they arrive. Run it again to continue after an error.
+#include <two-phase-opt/common/SafeExecute.h>
 #include <two-phase-opt/tools/claude.h>
 #include <two-phase-opt/tools/prompts.h>
 
-int main(int Argc, char **Argv) try {
+static int askAllQuestions(int Argc, char **Argv) {
   if (Argc != 3) {
     fprintf(stderr, "ask_all questions.json answers.json\n");
     return 1;
@@ -29,18 +30,20 @@ int main(int Argc, char **Argv) try {
       printf("asking about %s\n", Label.c_str());
       fflush(stdout);
     }
-    try {
-      ClaudeAnswer A = askClaude(Prompt, O);
-      std::lock_guard Lock(M);
-      Answers[Key] = {{"text", A.Text}, {"model", A.Model}, {"effort", O.Effort}, {"usage", A.Usage}};
-      fs::path New = Saved.string() + ".new"; // written aside first, so a stop cannot damage the file
-      writeFile(New, Answers.dump(1) + "\n");
-      fs::rename(New, Saved);
-    } catch (const std::exception &E) {
-      std::lock_guard Lock(M);
-      Failures++;
-      fprintf(stderr, "%s: %s\n", Label.c_str(), E.what());
-    }
+    airec::safeExecute(
+        [&] {
+          ClaudeAnswer A = askClaude(Prompt, O);
+          std::lock_guard Lock(M);
+          Answers[Key] = {{"text", A.Text}, {"model", A.Model}, {"effort", O.Effort}, {"usage", A.Usage}};
+          fs::path New = Saved.string() + ".new"; // written aside first, so a stop cannot damage the file
+          writeFile(New, Answers.dump(1) + "\n");
+          fs::rename(New, Saved);
+        },
+        [&](const std::exception &E) {
+          std::lock_guard Lock(M);
+          Failures++;
+          fprintf(stderr, "%s: %s\n", Label.c_str(), E.what());
+        });
   };
 
   const json &Files = Questions.at("files");
@@ -90,7 +93,8 @@ int main(int Argc, char **Argv) try {
   printf("%zu answers in %s, %lld input and %lld output tokens, %d failed\n", Answers.size(), Saved.c_str(), In, Out,
          Failures);
   return Failures > 0;
-} catch (const std::exception &E) {
-  fprintf(stderr, "ask_all: %s\n", E.what());
-  return 1;
+}
+
+int main(int Argc, char **Argv) {
+  return airec::safeMain("ask_all", [&] { return askAllQuestions(Argc, Argv); });
 }

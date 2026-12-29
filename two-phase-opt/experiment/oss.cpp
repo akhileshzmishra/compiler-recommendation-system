@@ -4,6 +4,7 @@
 //   oss evaluate WORK ANSWERS   check the model's answers and compare them with the simple rules
 #include <regex>
 #include <set>
+#include <two-phase-opt/common/SafeExecute.h>
 #include <two-phase-opt/tools/clang.h>
 #include <two-phase-opt/tools/prompts.h>
 
@@ -254,14 +255,15 @@ static int evaluate(const fs::path &Work, const fs::path &AnswerFile) {
   return 0;
 }
 
-int main(int Argc, char **Argv) try {
+static int runExperiment(int Argc, char **Argv) {
   BinDir = selfDir(Argv[0]);
   std::string Step = Argc == 4 ? Argv[1] : "";
   if (Step == "prepare") return prepare(fs::absolute(Argv[2]), fs::absolute(Argv[3]));
   if (Step == "evaluate") return evaluate(fs::absolute(Argv[2]), Argv[3]);
   fprintf(stderr, "oss prepare SOURCES WORK\noss evaluate WORK ANSWERS\n");
   return 1;
-} catch (const std::exception &E) {
-  fprintf(stderr, "oss: %s\n", E.what());
-  return 1;
+}
+
+int main(int Argc, char **Argv) {
+  return airec::safeMain("oss", [&] { return runExperiment(Argc, Argv); });
 }

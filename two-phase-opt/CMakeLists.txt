@@ -7,12 +7,27 @@ set(CMAKE_CXX_STANDARD 17)
 # Headers are included by their path from the repository root.
 include_directories(${CMAKE_CURRENT_SOURCE_DIR}/..)
 # Clang provides the LLVM and Clang symbols at load time; only Z3 is linked.
-add_library(TwoPhase MODULE plugin/Recommend.cpp plugin/Apply.cpp plugin/Interp.cpp plugin/Immutable.cpp plugin/Prove.cpp)
+add_library(TwoPhase MODULE
+  plugin/AnalysisCopy.cpp
+  plugin/ApplyPlugin.cpp
+  plugin/ApplyUtil.cpp
+  plugin/CallArgumentCollector.cpp
+  plugin/DeclarationAnnotator.cpp
+  plugin/FreezePass.cpp
+  plugin/FunctionOptimizer.cpp
+  plugin/IrInterpreter.cpp
+  plugin/ObjectFreezer.cpp
+  plugin/PointerTracker.cpp
+  plugin/ProofUtil.cpp
+  plugin/RecommendAction.cpp
+  plugin/RecommendationPass.cpp
+  plugin/SymbolicExecutor.cpp)
 target_include_directories(TwoPhase SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS} ${CLANG_INCLUDE_DIRS})
 separate_arguments(DEFS NATIVE_COMMAND ${LLVM_DEFINITIONS})
 target_compile_definitions(TwoPhase PRIVATE ${DEFS})
 target_compile_options(TwoPhase PRIVATE -fno-rtti -Wall)
-set_source_files_properties(plugin/Prove.cpp PROPERTIES COMPILE_OPTIONS "-fexceptions;-frtti")
+# z3++.h throws exceptions.
+set_source_files_properties(plugin/ProofUtil.cpp plugin/SymbolicExecutor.cpp PROPERTIES COMPILE_OPTIONS "-fexceptions;-frtti")
 target_link_libraries(TwoPhase PRIVATE z3)
 set_target_properties(TwoPhase PROPERTIES PREFIX "")
 

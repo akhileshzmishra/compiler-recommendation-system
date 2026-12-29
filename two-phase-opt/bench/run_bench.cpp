@@ -1,4 +1,5 @@
 // Nanoseconds per call: plain Clang on the left, both phases on the right.
+#include <two-phase-opt/common/SafeExecute.h>
 #include <two-phase-opt/tools/clang.h>
 
 static fs::path BinDir;
@@ -16,7 +17,7 @@ static void show(const fs::path &Plain, const fs::path &New) {
   while (X >> NameA >> NsA && Y >> NameB >> NsB) printf("%-24s %8s %8s\n", NameA.c_str(), NsA.c_str(), NsB.c_str());
 }
 
-int main(int, char **Argv) try {
+static int runBenchmarks(char **Argv) {
   BinDir = selfDir(Argv[0]);
   fs::path Root = AIREC_SOURCE_DIR, Answers = Root / "tests/cases/functions.airec";
   TempDir T;
@@ -33,7 +34,9 @@ int main(int, char **Argv) try {
   must(Plain + Args{Functions, T / "f1.o", "-o", T / "b1"});
   show(T / "a0", T / "a1");
   show(T / "b0", T / "b1");
-} catch (const std::exception &E) {
-  fprintf(stderr, "run_bench: %s\n", E.what());
-  return 1;
+  return 0;
+}
+
+int main(int, char **Argv) {
+  return airec::safeMain("run_bench", [&] { return runBenchmarks(Argv); });
 }

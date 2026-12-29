@@ -14,7 +14,7 @@ They passed the safety check and lowered LLVM's estimated cost. Real speed has n
 
 This step runs on your own computer. It needs a C++23 compiler (GCC 13 or Clang 17 and later) and `curl`, not Clang 20 or the plugin.
 
-    c++ -std=c++23 -O2 -pthread -Itools -Ithird_party experiment/ask_all.cpp -o ask_all
+    c++ -std=c++23 -O2 -pthread -I.. -Ithird_party experiment/ask_all.cpp -o ask_all
     ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
     ./ask_all experiment/questions.json answers.json
 

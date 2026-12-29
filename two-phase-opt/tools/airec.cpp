@@ -1,4 +1,5 @@
 // Runs the two model phases for one C++ file, then builds it.
+#include <two-phase-opt/common/SafeExecute.h>
 #include <two-phase-opt/tools/clang.h>
 #include <two-phase-opt/tools/prompts.h>
 
@@ -67,10 +68,5 @@ static int tool(int Argc, char **Argv) {
 }
 
 int main(int Argc, char **Argv) {
-  try {
-    return tool(Argc, Argv);
-  } catch (const std::exception &E) {
-    fprintf(stderr, "airec: %s\n", E.what());
-    return 1;
-  }
+  return airec::safeMain("airec", [&] { return tool(Argc, Argv); });
 }
