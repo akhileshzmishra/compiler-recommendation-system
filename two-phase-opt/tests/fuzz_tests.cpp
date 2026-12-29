@@ -2,7 +2,7 @@
 //   answers:    damages correct rewrite answers at random. Whatever the checker
 //               accepts must still print the same results.
 //   containers: random contents, types and lookups, frozen and compared.
-#include "compare.h"
+#include "two-phase-opt/tests/compare.h"
 #include <random>
 #include <regex>
 

@@ -1,6 +1,6 @@
-#include "analysis.h"
+#include "memory-order-checker/src/analysis.h"
 
-#include "fix_search.h"
+#include "memory-order-checker/src/fix_search.h"
 
 #include <format>
 #include <utility>

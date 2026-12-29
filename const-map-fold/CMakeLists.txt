@@ -6,6 +6,8 @@ find_package(Clang REQUIRED CONFIG HINTS ${LLVM_DIR}/../clang)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(Threads REQUIRED)
+# Headers are included by their path from the repository root.
+include_directories(${CMAKE_CURRENT_SOURCE_DIR}/..)
 
 # Clang provides the LLVM and Clang symbols at load time, so nothing is linked.
 add_library(ConstMapFold MODULE plugin/Analysis.cpp plugin/Rewrite.cpp)

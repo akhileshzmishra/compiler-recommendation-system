@@ -50,7 +50,8 @@ add_library(mocheck_core STATIC
   src/process.cpp
   src/report.cpp
   src/sites.cpp)
-target_include_directories(mocheck_core PUBLIC src)
+# Headers are included by their path from the repository root.
+target_include_directories(mocheck_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_include_directories(mocheck_core SYSTEM PUBLIC ${LLVM_INCLUDE_DIRS} ${CLANG_INCLUDE_DIRS})
 target_compile_definitions(mocheck_core PRIVATE
   MOCHECK_CLANG_RESOURCE_DIR="${clang_resource_dir}"

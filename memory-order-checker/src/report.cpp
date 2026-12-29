@@ -1,4 +1,4 @@
-#include "report.h"
+#include "memory-order-checker/src/report.h"
 
 #include <llvm/Support/JSON.h>
 #include <llvm/Support/raw_ostream.h>

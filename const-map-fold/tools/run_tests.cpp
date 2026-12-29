@@ -1,7 +1,7 @@
 // Compiles every test with plain clang++ and with the plugin and compares the
 // program output. Also checks that rejects/ is untouched and folds/ is folded.
 //   STDS="c++23"  OPTS="-O0 -O1 -O2 -O3"  CLANGXX=clang++-20  choose what to run
-#include "process.hpp"
+#include "const-map-fold/tools/process.hpp"
 #include <algorithm>
 #include <atomic>
 #include <exception>

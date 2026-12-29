@@ -4,7 +4,7 @@
 //  - AIREC_RECS=<file>: read the model's recommendations and attach each one to
 //    its declaration as an annotate attribute. Clang carries those into IR.
 // Nothing here is trusted later on: the apply phase proves or guards every one.
-#include "Recommend.h"
+#include "two-phase-opt/plugin/Recommend.h"
 #include "clang/AST/ASTConsumer.h"
 #include "clang/AST/Attr.h"
 #include "clang/AST/Mangle.h"

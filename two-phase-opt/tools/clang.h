@@ -1,6 +1,6 @@
 // How the tools and tests call Clang with and without the plugin.
 #pragma once
-#include "common.h"
+#include "two-phase-opt/tools/common.h"
 
 inline std::string clangxx() { return getenvOr("CLANGXX", "clang++-20"); }
 

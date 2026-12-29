@@ -1,7 +1,7 @@
 // Symbolic execution of two integer functions, compared with Z3. Loops are
 // followed until Z3 proves they must have ended; there is no assumed bound.
-#include "Exec.h"
-#include "TwoPhase.h"
+#include "two-phase-opt/plugin/Exec.h"
+#include "two-phase-opt/plugin/TwoPhase.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include <z3++.h>

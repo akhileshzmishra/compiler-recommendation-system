@@ -1,11 +1,11 @@
 // AST half: find const std::map variables, prove that the initialiser is
 // constant and that no code can modify the elements, and record the contents.
 // Every rule is an allow-list. Anything not recognised rejects the map.
-#include "Action.h"
-#include "Consumer.h"
-#include "ImmutabilityChecker.h"
-#include "InitReader.h"
-#include "MapInfo.h"
+#include "const-map-fold/plugin/Action.h"
+#include "const-map-fold/plugin/Consumer.h"
+#include "const-map-fold/plugin/ImmutabilityChecker.h"
+#include "const-map-fold/plugin/InitReader.h"
+#include "const-map-fold/plugin/MapInfo.h"
 #include "clang/AST/ASTConsumer.h"
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/DeclTemplate.h"
