@@ -1,20 +1,16 @@
 #include <llvm/Analysis/BlockFrequencyInfo.h>
 #include <llvm/Analysis/TargetTransformInfo.h>
 #include <llvm/Support/Format.h>
-#include <llvm/Support/Process.h>
 #include <llvm/Support/raw_ostream.h>
-#include <two-phase-opt/plugin/ApplyUtil.h>
+#include <two-phase-opt/plugin/application/ApplyUtil.h>
+#include <two-phase-opt/plugin/common/PluginUtil.h>
 using namespace llvm;
 
 namespace airec {
 
-std::optional<std::string> ApplyUtil::getEnvironment(const char *Name) { return sys::Process::GetEnv(Name); }
-
 void ApplyUtil::report(StringRef Symbol, StringRef Kind, const ApplyResult &Result) {
-  static const bool IsEnabled = getEnvironment("AIREC_REPORT").has_value();
-  if (IsEnabled)
-    errs() << "apply: " << (Result.d_isApplied ? "applied" : "rejected") << " " << Symbol << ": " << Kind << ", "
-           << Result.d_message << "\n";
+  const StringRef Outcome = Result.d_isApplied ? "applied " : "rejected ";
+  PluginUtil::report("apply", Outcome + Symbol + ": " + Kind + ", " + Result.d_message);
 }
 
 void ApplyUtil::simplify(Function &Function, PassBuilder &PassBuilder, FunctionAnalysisManager &Analyses) {

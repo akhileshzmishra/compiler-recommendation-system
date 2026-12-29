@@ -3,9 +3,9 @@
 #include <llvm/Transforms/IPO/GlobalOpt.h>
 #include <llvm/Transforms/Utils/ModuleUtils.h>
 #include <set>
-#include <two-phase-opt/plugin/ApplyUtil.h>
-#include <two-phase-opt/plugin/FreezePass.h>
-#include <two-phase-opt/plugin/ObjectFreezer.h>
+#include <two-phase-opt/plugin/application/ApplyUtil.h>
+#include <two-phase-opt/plugin/application/FreezePass.h>
+#include <two-phase-opt/plugin/application/ObjectFreezer.h>
 using namespace llvm;
 
 namespace airec {

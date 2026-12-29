@@ -6,8 +6,8 @@
 #include <set>
 #include <string>
 #include <tuple>
-#include <two-phase-opt/plugin/MemoryAddress.h>
-#include <two-phase-opt/plugin/MemoryBlock.h>
+#include <two-phase-opt/plugin/interpreter/MemoryAddress.h>
+#include <two-phase-opt/plugin/interpreter/MemoryBlock.h>
 #include <utility>
 #include <vector>
 

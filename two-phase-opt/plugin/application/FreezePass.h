@@ -3,7 +3,7 @@
 #pragma once
 #include <llvm/IR/PassManager.h>
 #include <memory>
-#include <two-phase-opt/plugin/ApplyState.h>
+#include <two-phase-opt/plugin/application/ApplyState.h>
 #include <utility>
 
 namespace airec {

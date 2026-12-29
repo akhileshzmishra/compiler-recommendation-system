@@ -3,7 +3,7 @@
 #include <llvm/IR/Instructions.h>
 #include <llvm/IR/IntrinsicInst.h>
 #include <llvm/IR/Operator.h>
-#include <two-phase-opt/plugin/SymbolicExecutor.h>
+#include <two-phase-opt/plugin/proof/SymbolicExecutor.h>
 using namespace llvm;
 
 namespace airec {

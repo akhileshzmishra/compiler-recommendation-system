@@ -6,8 +6,8 @@
 #include <optional>
 #include <set>
 #include <string>
-#include <two-phase-opt/plugin/ApplyResult.h>
-#include <two-phase-opt/plugin/MemoryBlock.h>
+#include <two-phase-opt/plugin/application/ApplyResult.h>
+#include <two-phase-opt/plugin/interpreter/MemoryBlock.h>
 #include <vector>
 
 namespace airec {

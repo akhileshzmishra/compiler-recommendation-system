@@ -1,7 +1,7 @@
 #include <llvm/IR/InstrTypes.h>
 #include <llvm/Transforms/Utils/Cloning.h>
-#include <two-phase-opt/plugin/AnalysisCopy.h>
-#include <two-phase-opt/plugin/ApplyUtil.h>
+#include <two-phase-opt/plugin/application/AnalysisCopy.h>
+#include <two-phase-opt/plugin/application/ApplyUtil.h>
 #include <vector>
 using namespace llvm;
 

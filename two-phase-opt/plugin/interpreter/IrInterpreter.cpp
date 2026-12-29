@@ -1,7 +1,7 @@
 #include <llvm/ADT/APSInt.h>
 #include <llvm/IR/Constants.h>
 #include <llvm/IR/IntrinsicInst.h>
-#include <two-phase-opt/plugin/IrInterpreter.h>
+#include <two-phase-opt/plugin/interpreter/IrInterpreter.h>
 #include <unordered_map> // for std::__detail::_Prime_rehash_policy
 using namespace llvm;
 

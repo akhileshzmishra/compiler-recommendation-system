@@ -2,17 +2,14 @@
 #pragma once
 #include <llvm/IR/PassManager.h>
 #include <llvm/Passes/PassBuilder.h>
-#include <optional>
 #include <string>
-#include <two-phase-opt/plugin/ApplyResult.h>
+#include <two-phase-opt/plugin/application/ApplyResult.h>
 
 namespace airec {
 
 class ApplyUtil {
 public:
   ApplyUtil() = delete;
-
-  static std::optional<std::string> getEnvironment(const char *Name);
 
   // Prints the result if AIREC_REPORT is set.
   static void report(llvm::StringRef Symbol, llvm::StringRef Kind, const ApplyResult &Result);

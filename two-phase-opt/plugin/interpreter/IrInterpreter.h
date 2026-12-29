@@ -11,9 +11,9 @@
 #include <map>
 #include <optional>
 #include <string>
-#include <two-phase-opt/plugin/MemoryAddress.h>
-#include <two-phase-opt/plugin/MemoryBlock.h>
-#include <two-phase-opt/plugin/RuntimeValue.h>
+#include <two-phase-opt/plugin/interpreter/MemoryAddress.h>
+#include <two-phase-opt/plugin/interpreter/MemoryBlock.h>
+#include <two-phase-opt/plugin/interpreter/RuntimeValue.h>
 #include <utility>
 #include <vector>
 

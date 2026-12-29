@@ -82,6 +82,16 @@ Commit the `.airec` directory. Builds then use stored answers and need no model 
 
 `build/run_bench` prints the table above. The tools need a C++23 compiler and POSIX. JSON is read with nlohmann/json 3.11.3 (MIT), included in `third_party/`.
 
+## Source layout
+
+| Folder in `plugin/` | Contents |
+|---|---|
+| `recommendation` | The recommend phase, on Clang's AST |
+| `application` | The apply phase, on LLVM IR |
+| `proof` | The proofs that an object never changes and that two functions are equal |
+| `interpreter` | Runs LLVM IR inside the compiler; used by `application` and `proof` |
+| `common` | What both phases share |
+
 ## Limits
 
 - `freeze`: only variables private to one file, with their own start-up code. Not function-local statics, `inline` variables or `thread_local`.

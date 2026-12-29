@@ -1,6 +1,6 @@
 #include <clang/Frontend/FrontendPluginRegistry.h>
-#include <two-phase-opt/plugin/DeclarationAnnotator.h>
-#include <two-phase-opt/plugin/RecommendAction.h>
+#include <two-phase-opt/plugin/recommendation/DeclarationAnnotator.h>
+#include <two-phase-opt/plugin/recommendation/RecommendAction.h>
 
 namespace airec {
 

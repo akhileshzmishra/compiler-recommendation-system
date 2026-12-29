@@ -7,11 +7,12 @@
 #include <llvm/Transforms/Utils/BasicBlockUtils.h>
 #include <llvm/Transforms/Utils/Cloning.h>
 #include <llvm/Transforms/Utils/Local.h>
-#include <two-phase-opt/plugin/AnalysisCopy.h>
-#include <two-phase-opt/plugin/ApplyUtil.h>
-#include <two-phase-opt/plugin/FunctionOptimizer.h>
-#include <two-phase-opt/plugin/IrInterpreter.h>
-#include <two-phase-opt/plugin/ProofUtil.h>
+#include <two-phase-opt/plugin/application/AnalysisCopy.h>
+#include <two-phase-opt/plugin/application/ApplyUtil.h>
+#include <two-phase-opt/plugin/application/FunctionOptimizer.h>
+#include <two-phase-opt/plugin/common/PluginUtil.h>
+#include <two-phase-opt/plugin/interpreter/IrInterpreter.h>
+#include <two-phase-opt/plugin/proof/ProofUtil.h>
 using namespace llvm;
 
 namespace airec {
@@ -131,13 +132,13 @@ ApplyResult FunctionOptimizer::applyRewrite(const json::Object &Recommendation) 
   const std::string Symbol = d_function->getName().str();
   if (d_function->isVarArg()) return ApplyResult::rejected("variable arguments");
   const AnalysisCopy Original(d_function, d_passBuilder, d_analyses);
-  if (auto RequestDirectory = ApplyUtil::getEnvironment("AIREC_REWRITE_REQUESTS")) {
+  if (auto RequestDirectory = PluginUtil::getEnvironment("AIREC_REWRITE_REQUESTS")) {
     std::error_code Error;
     raw_fd_ostream Request(*RequestDirectory + "/" + Symbol + ".req.ll", Error);
     Request << "; idea: " << Recommendation.getString("idea").value_or("").str() << "\n";
     Original.function()->print(Request);
   }
-  auto AnswerDirectory = ApplyUtil::getEnvironment("AIREC_REWRITE_DIR");
+  auto AnswerDirectory = PluginUtil::getEnvironment("AIREC_REWRITE_DIR");
   if (!AnswerDirectory) return ApplyResult::rejected("no rewrite answers were given");
   auto AnswerText = MemoryBuffer::getFile(*AnswerDirectory + "/" + Symbol + ".ll");
   if (!AnswerText) return ApplyResult::rejected("the model gave no rewrite for it");

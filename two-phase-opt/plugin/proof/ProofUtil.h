@@ -4,7 +4,7 @@
 #include <llvm/IR/GlobalVariable.h>
 #include <optional>
 #include <string>
-#include <two-phase-opt/plugin/MemoryBlock.h>
+#include <two-phase-opt/plugin/interpreter/MemoryBlock.h>
 #include <vector>
 
 namespace airec {

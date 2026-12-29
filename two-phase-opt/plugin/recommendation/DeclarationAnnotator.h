@@ -36,12 +36,11 @@ private:
 
   clang::CompilerInstance &d_compiler;
   std::unique_ptr<clang::MangleContext> d_mangler{};
-  bool d_isReporting = false;
   llvm::StringMap<std::vector<llvm::json::Object>> d_recommendations{}; // by symbol
   std::unique_ptr<llvm::raw_fd_ostream> d_requestFile{};                // null if no requests are wanted
   std::vector<Request> d_requests{};
 
-  void report(const llvm::Twine &Message) const;
+  static void report(const llvm::Twine &Message);
   void loadRecommendations(const std::string &Path);
   void visitDeclaration(clang::Decl *Declaration);
   void processDeclaration(clang::ValueDecl *Declaration);
