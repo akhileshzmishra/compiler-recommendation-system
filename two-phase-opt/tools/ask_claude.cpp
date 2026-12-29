@@ -2,9 +2,10 @@
 // The prompt, which contains source code, is sent to api.anthropic.com.
 #include <iostream>
 #include <iterator>
+#include <two-phase-opt/common/SafeExecute.h>
 #include <two-phase-opt/tools/claude.h>
 
-int main() try {
+static int answerPrompt() {
   ClaudeOptions O;
   O.Model = getenvOr("AIREC_CLAUDE_MODEL", O.Model);
   O.Effort = getenvOr("AIREC_CLAUDE_EFFORT", O.Effort);
@@ -12,7 +13,9 @@ int main() try {
   ClaudeAnswer A = askClaude(std::string(std::istreambuf_iterator<char>(std::cin), {}), O);
   std::cout << A.Text;
   std::cerr << "answered by " << A.Model << ", usage " << A.Usage.dump() << "\n";
-} catch (const std::exception &E) {
-  std::cerr << "ask_claude: " << E.what() << "\n";
-  return 1;
+  return 0;
+}
+
+int main() {
+  return airec::safeMain("ask_claude", [&] { return answerPrompt(); });
 }

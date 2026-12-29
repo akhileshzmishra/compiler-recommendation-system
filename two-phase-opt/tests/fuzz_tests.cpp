@@ -4,6 +4,7 @@
 //   containers: random contents, types and lookups, frozen and compared.
 #include <random>
 #include <regex>
+#include <two-phase-opt/common/SafeExecute.h>
 #include <two-phase-opt/tests/compare.h>
 
 struct Random {
@@ -143,11 +144,8 @@ int main(int Argc, char **Argv) {
   size_t Count = Argc > 1 ? std::stoul(Argv[1]) : 60;
   uint64_t First = Argc > 2 ? std::stoull(Argv[2]) : 0;
   auto Done = parallel(Count * 2, [&](size_t I) {
-    try {
-      return I % 2 ? containers(First + I / 2) : answers(First + I / 2);
-    } catch (const std::exception &E) {
-      return Comparison{E.what(), ""};
-    }
+    return airec::safeExecute([&] { return I % 2 ? containers(First + I / 2) : answers(First + I / 2); },
+                              [](const std::exception &E) { return Comparison{E.what(), ""}; });
   });
   std::map<std::string, int> Totals;
   int Bad = 0;
