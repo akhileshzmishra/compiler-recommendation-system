@@ -11,41 +11,41 @@
 
 namespace std {
 class thread {
-    __VERIFIER_thread_t handle_{};
-    bool joinable_ = false;
+  __VERIFIER_thread_t handle_{};
+  bool joinable_ = false;
 
-    template <class Closure> static void *run(void *p)
-    {
-        auto *c = static_cast<Closure *>(p);
-        (*c)();
-        delete c;
-        return nullptr;
-    }
+  template <class Closure> static void *run(void *p) {
+    auto *c = static_cast<Closure *>(p);
+    (*c)();
+    delete c;
+    return nullptr;
+  }
 
 public:
-    thread() noexcept = default;
+  thread() noexcept = default;
 
-    template <class F, class... Args,
-              class = enable_if_t<!is_same_v<remove_cv_t<remove_reference_t<F>>, thread>>>
-    MOCHECK_INLINE explicit thread(F &&f, Args &&...args)
-    {
-        auto body = [fn = decay_t<F>(std::forward<F>(f)),
-                     tup = tuple<decay_t<Args>...>(std::forward<Args>(args)...)]() mutable {
-            std::apply(fn, std::move(tup));
-        };
-        using Closure = decltype(body);
-        handle_ = __VERIFIER_thread_create(nullptr, &run<Closure>, new Closure(std::move(body)));
-        joinable_ = true;
-    }
+  template <class F, class... Args, class = enable_if_t<!is_same_v<remove_cv_t<remove_reference_t<F>>, thread>>>
+  MOCHECK_INLINE explicit thread(F &&f, Args &&...args) {
+    auto body = [fn = decay_t<F>(std::forward<F>(f)),
+                 tup = tuple<decay_t<Args>...>(std::forward<Args>(args)...)]() mutable {
+      std::apply(fn, std::move(tup));
+    };
+    using Closure = decltype(body);
+    handle_ = __VERIFIER_thread_create(nullptr, &run<Closure>, new Closure(std::move(body)));
+    joinable_ = true;
+  }
 
-    thread(const thread &) = delete;
-    thread(thread &&o) noexcept : handle_(o.handle_), joinable_(o.joinable_) { o.joinable_ = false; }
-    bool joinable() const noexcept { return joinable_; }
-    MOCHECK_INLINE void join() { __VERIFIER_thread_join(handle_); joinable_ = false; }
+  thread(const thread &) = delete;
+  thread(thread &&o) noexcept : handle_(o.handle_), joinable_(o.joinable_) { o.joinable_ = false; }
+  bool joinable() const noexcept { return joinable_; }
+  MOCHECK_INLINE void join() {
+    __VERIFIER_thread_join(handle_);
+    joinable_ = false;
+  }
 };
 
 namespace this_thread {
 inline void yield() noexcept {}
-}
-}
+} // namespace this_thread
+} // namespace std
 #endif
