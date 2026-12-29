@@ -1,6 +1,6 @@
 // Follows every pointer into a start-up object. Used by whyMutable in Immutable.cpp.
 #pragma once
-#include "TwoPhase.h"
+#include "two-phase-opt/plugin/TwoPhase.h"
 #include "llvm/IR/InstrTypes.h"
 #include <map>
 #include <set>

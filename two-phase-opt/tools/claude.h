@@ -1,7 +1,7 @@
 // Sends one prompt to the Claude API and returns the answer. There is no official
 // C++ SDK, so this uses the HTTP API through the `curl` program.
 #pragma once
-#include "common.h"
+#include "two-phase-opt/tools/common.h"
 #include <random>
 
 struct ClaudeAnswer {

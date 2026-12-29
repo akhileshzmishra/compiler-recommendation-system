@@ -1,7 +1,7 @@
 #pragma once
 
-#include "model_checker.h"
-#include "sites.h"
+#include "memory-order-checker/src/model_checker.h"
+#include "memory-order-checker/src/sites.h"
 
 #include <functional>
 #include <map>

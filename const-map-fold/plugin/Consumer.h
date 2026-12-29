@@ -1,7 +1,7 @@
 // Examines every map in a file and records those that can be folded.
 #pragma once
-#include "Collector.h"
-#include "MapInfo.h"
+#include "const-map-fold/plugin/Collector.h"
+#include "const-map-fold/plugin/MapInfo.h"
 #include "clang/AST/ASTConsumer.h"
 #include "clang/Frontend/CompilerInstance.h"
 #include <string>

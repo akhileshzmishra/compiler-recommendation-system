@@ -4,8 +4,8 @@
 //   ask_all questions.json answers.json
 //
 // Finished answers are saved as they arrive. Run it again to continue after an error.
-#include "claude.h"
-#include "prompts.h"
+#include "two-phase-opt/tools/claude.h"
+#include "two-phase-opt/tools/prompts.h"
 
 int main(int Argc, char **Argv) try {
   if (Argc != 3) {

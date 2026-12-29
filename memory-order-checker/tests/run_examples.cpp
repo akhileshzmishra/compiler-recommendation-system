@@ -3,8 +3,8 @@
 // `EXPECT: <verdict>` names the expected verdict. `WEAK` in a comment at the end
 // of a line marks an operation the checker must name; no other line may be named.
 
-#include "analysis.h"
-#include "parallel.h"
+#include "memory-order-checker/src/analysis.h"
+#include "memory-order-checker/src/parallel.h"
 
 #include <algorithm>
 #include <filesystem>

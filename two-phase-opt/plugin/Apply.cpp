@@ -4,8 +4,8 @@
 //   table       run the function for every input in the range, keep the answers
 //   rewrite     take new IR from the model, prove it equal with Z3
 //   specialize  add a guarded fast path; the original stays behind the guard
-#include "Apply.h"
-#include "TwoPhase.h"
+#include "two-phase-opt/plugin/Apply.h"
+#include "two-phase-opt/plugin/TwoPhase.h"
 #include "llvm/Analysis/BlockFrequencyInfo.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/AsmParser/Parser.h"

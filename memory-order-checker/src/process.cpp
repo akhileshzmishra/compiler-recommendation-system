@@ -1,6 +1,6 @@
-#include "process.h"
+#include "memory-order-checker/src/process.h"
 
-#include "fd.h"
+#include "memory-order-checker/src/fd.h"
 #include <array>
 #include <cerrno>
 #include <csignal>

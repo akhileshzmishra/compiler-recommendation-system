@@ -1,5 +1,5 @@
 // clang++ with both phases loaded. See README.md for the AIREC_* variables.
-#include "clang.h"
+#include "two-phase-opt/tools/clang.h"
 
 int main(int Argc, char **Argv) {
   Args A = withPlugin(selfDir(Argv[0]), Args(Argv + 1, Argv + Argc));

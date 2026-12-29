@@ -1,6 +1,6 @@
 // Replaces one map with constant data and redirects its lookups.
 #pragma once
-#include "MapInfo.h"
+#include "const-map-fold/plugin/MapInfo.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/Module.h"
 #include <map>

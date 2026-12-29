@@ -1,6 +1,6 @@
 // Reads the constant contents of a map from its initialiser.
 #pragma once
-#include "MapInfo.h"
+#include "const-map-fold/plugin/MapInfo.h"
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/Expr.h"
 #include <optional>
