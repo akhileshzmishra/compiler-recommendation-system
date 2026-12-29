@@ -15,26 +15,40 @@ namespace {
 std::mt19937_64 rng;
 
 uint64_t below(uint64_t n) { return rng() % n; }
+
 bool chance(int percent) { return below(100) < uint64_t(percent); }
+
 template <class R> auto pick(const R &r) { return std::data(r)[below(std::size(r))]; }
 
 using Generator = std::string (*)(); // returns a C++ expression
 
 // Mostly small values, so that keys repeat and cluster, plus the extremes.
-template <class T> T random_integer() {
+template <class T> T random_integer()
+{
   using Limits = std::numeric_limits<T>;
   int kind = int(below(10));
-  if (kind < 5) {
+  if (kind < 5)
+  {
     int v = int(below(101)) - 40;
     return T(std::is_unsigned_v<T> ? std::max(v, 0) : v);
   }
-  if (kind == 5) return pick(std::array{Limits::min(), Limits::max(), T(0)});
+  if (kind == 5)
+  {
+    return pick(std::array{Limits::min(), Limits::max(), T(0)});
+  }
   return T(rng());
 }
-template <class T> std::string integer_key() {
+
+template <class T> std::string integer_key()
+{
   T v = random_integer<T>();
   if constexpr (std::is_same_v<T, long long>)
-    if (v == std::numeric_limits<T>::min()) return "(-9223372036854775807ll - 1)"; // has no literal of its own
+  {
+    if (v == std::numeric_limits<T>::min())
+    {
+      return "(-9223372036854775807ll - 1)"; // has no literal of its own
+    }
+  }
   return std::is_unsigned_v<T> ? std::format("{}ull", uint64_t(v)) : std::format("{}ll", int64_t(v));
 }
 
@@ -42,6 +56,7 @@ struct KeyType {
   const char *name;
   Generator make;
 };
+
 constexpr KeyType integer_types[] = {
     {"int", integer_key<int>},
     {"unsigned", integer_key<unsigned>},
@@ -53,28 +68,42 @@ constexpr KeyType integer_types[] = {
 };
 
 // Lengths around the 1, 2, 4 and 8 byte chunks and the 15 byte small buffer.
-std::string random_bytes() {
+std::string random_bytes()
+{
   constexpr int lengths[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 15, 16, 17, 23, 24, 25, 31, 40};
   std::string s(pick(lengths), '\0');
-  for (char &c : s) c = chance(70) ? pick(std::array{'a', 'b', '\xff'}) : char(1 + below(255));
+  for (char &c : s)
+  {
+    c = chance(70) ? pick(std::array{'a', 'b', '\xff'}) : char(1 + below(255));
+  }
   return s;
 }
-std::string literal(std::string_view bytes) {
+
+std::string literal(std::string_view bytes)
+{
   std::string out = "\"";
-  for (unsigned char c : bytes) out += std::format("\\{:03o}", c);
+  for (unsigned char c : bytes)
+  {
+    out += std::format("\\{:03o}", c);
+  }
   return out + '"';
 }
 
-std::string join(const std::vector<std::string> &parts) {
+std::string join(const std::vector<std::string> &parts)
+{
   std::string out;
-  for (const std::string &p : parts) out += (out.empty() ? "" : ", ") + p;
+  for (const std::string &p : parts)
+  {
+    out += (out.empty() ? "" : ", ") + p;
+  }
   return out;
 }
 
 struct Program {
   std::string declarations, body;
 
-  void add_map(int i) {
+  void add_map(int i)
+  {
     const bool string_key = chance(50), string_value = chance(30);
     const KeyType type = string_key ? KeyType{"std::string", nullptr} : pick(integer_types);
     const std::string value_type = string_value ? "std::string" : "int";
@@ -82,13 +111,17 @@ struct Program {
 
     std::vector<std::string> raw, keys; // raw: bytes of string keys
     auto new_key = [&] {
-      if (!string_key) return std::format("({}){}", type.name, type.make());
+      if (!string_key)
+      {
+        return std::format("({}){}", type.name, type.make());
+      }
       raw.push_back(random_bytes());
       return literal(raw.back());
     };
     std::vector<std::string> entries;
     std::string inserts;
-    for (int n = 0; n < size; ++n) {
+    for (int n = 0; n < size; ++n)
+    {
       keys.push_back(new_key());
       std::string value = string_value ? literal(random_bytes()) : std::to_string(int(below(2'000'001)) - 1'000'000);
       entries.push_back(std::format("{{{}, {}}}", keys.back(), value));
@@ -96,15 +129,22 @@ struct Program {
     }
     std::vector<std::string> probes(keys.begin(), keys.begin() + std::min(size, 60));
     if (string_key) // near misses: one byte shorter, longer or different
-      for (int n = 0; n < std::min(size, 20); ++n) {
+    {
+      for (int n = 0; n < std::min(size, 20); ++n)
+      {
         const std::string k = raw[n];
         probes.push_back(literal(k + 'a'));
-        if (!k.empty()) {
+        if (!k.empty())
+        {
           probes.push_back(literal(k.substr(0, k.size() - 1)));
           probes.push_back(literal(k.substr(0, k.size() - 1) + '\x01'));
         }
       }
-    for (int n = 0; n < 30; ++n) probes.push_back(new_key());
+    }
+    for (int n = 0; n < 30; ++n)
+    {
+      probes.push_back(new_key());
+    }
 
     const std::string map = std::format("std::map<{}, {}>", type.name, value_type);
     declarations += std::format("static const {} m{} = {{{}}};\n", map, i, join(entries));
@@ -123,12 +163,17 @@ struct Program {
                         "    for (const {1} &k : std::vector<{1}>{{{2}}}) c{0}(r, k);\n",
                         i, type.name, join(probes));
     for (size_t n = 0; n < probes.size(); ++n) // keys written in the source
+    {
       if (n < 8 || n + 6 >= probes.size())
+      {
         body += std::format("    CK(m{0}.count({1}) == r.count({1}));\n", i, probes[n]);
+      }
+    }
     body += "  }\n";
   }
 
-  std::string text() const {
+  std::string text() const
+  {
     return "#include <cstdio>\n#include <map>\n#include <stdexcept>\n#include <string>\n#include <vector>\n"
            "long bad, checks;\n#define NOINLINE __attribute__((noinline))\n"
            "#define CK(c) (++checks, (c) ? 0 : (++bad, std::printf(\"bad line %d\\n\", __LINE__)))\n" +
@@ -139,18 +184,27 @@ struct Program {
 
 } // namespace
 
-int main(int argc, char **argv) try {
-  if (argc < 2) {
+int main(int argc, char **argv)
+try
+{
+  if (argc < 2)
+  {
     std::println(stderr, "usage: fuzz SEED [MAPS] [COMPILER FLAGS...]");
     return 2;
   }
   const uint64_t seed = std::stoull(argv[1]);
   const int maps = argc > 2 ? std::stoi(argv[2]) : 40;
   std::vector<std::string> flags(argv + std::min(argc, 3), argv + argc);
-  if (flags.empty()) flags = {"-O2"};
+  if (flags.empty())
+  {
+    flags = {"-O2"};
+  }
   rng.seed(seed);
   Program program;
-  for (int i = 0; i < maps; ++i) program.add_map(i);
+  for (int i = 0; i < maps; ++i)
+  {
+    program.add_map(i);
+  }
 
   tools::TempDir dir;
   const std::string source = (dir.path / "fuzz.cpp").string(), exe = (dir.path / "fuzz").string();
@@ -161,20 +215,32 @@ int main(int argc, char **argv) try {
   command.insert(command.end(), {source, "-o", exe});
   int code = tools::run(command, exe + ".stdout", exe + ".log");
   const std::string log = tools::read_file(exe + ".log");
-  if (code != 0) {
+  if (code != 0)
+  {
     std::println("seed {}: compile failed\n{}", seed, log.substr(0, 3000));
     return 1;
   }
   const int folded = tools::count(log, "constant data for");
   code = tools::run({exe}, exe + ".out", exe + ".err");
   std::string shown;
-  for (const std::string &f : flags) shown += f + ' ';
+  for (const std::string &f : flags)
+  {
+    shown += f + ' ';
+  }
   std::print("seed {} {}: {}/{} maps folded, {}{}", seed, shown, folded, maps, tools::read_file(exe + ".out"),
              tools::read_file(exe + ".err").substr(0, 3000));
-  if (code != 0) std::println("program exit code {}", code);
-  if (folded != maps) std::println("{}", log.substr(0, 1500));
+  if (code != 0)
+  {
+    std::println("program exit code {}", code);
+  }
+  if (folded != maps)
+  {
+    std::println("{}", log.substr(0, 1500));
+  }
   return code != 0 || folded != maps;
-} catch (const std::exception &e) {
+}
+catch (const std::exception &e)
+{
   std::println(stderr, "fuzz: {}", e.what());
   return 2;
 }

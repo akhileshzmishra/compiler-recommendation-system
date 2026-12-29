@@ -4,20 +4,32 @@
 
 static fs::path BinDir;
 
-static void must(const Args &Command, const Env &E = {}) {
+static void must(const Args &Command, const Env &E = {})
+{
   Result R = run(Command, {.Extra = E});
-  if (R.Code) throw std::runtime_error(std::format("{} failed\n{}", Command[0], R.Err));
+  if (R.Code)
+  {
+    throw std::runtime_error(std::format("{} failed\n{}", Command[0], R.Err));
+  }
 }
 
-static void show(const fs::path &Plain, const fs::path &New) {
+static void show(const fs::path &Plain, const fs::path &New)
+{
   Result A = run({Plain.string()}), B = run({New.string()});
-  if (A.Code || B.Code) throw std::runtime_error("a benchmark failed");
+  if (A.Code || B.Code)
+  {
+    throw std::runtime_error("a benchmark failed");
+  }
   std::istringstream X(A.Out), Y(B.Out);
   std::string NameA, NameB, NsA, NsB;
-  while (X >> NameA >> NsA && Y >> NameB >> NsB) printf("%-24s %8s %8s\n", NameA.c_str(), NsA.c_str(), NsB.c_str());
+  while (X >> NameA >> NsA && Y >> NameB >> NsB)
+  {
+    printf("%-24s %8s %8s\n", NameA.c_str(), NsA.c_str(), NsB.c_str());
+  }
 }
 
-static int runBenchmarks(char **Argv) {
+static int runBenchmarks(char **Argv)
+{
   BinDir = selfDir(Argv[0]);
   fs::path Root = AIREC_SOURCE_DIR, Answers = Root / "tests/cases/functions.airec";
   TempDir T;
@@ -37,6 +49,7 @@ static int runBenchmarks(char **Argv) {
   return 0;
 }
 
-int main(int, char **Argv) {
+int main(int, char **Argv)
+{
   return airec::safeMain("run_bench", [&] { return runBenchmarks(Argv); });
 }

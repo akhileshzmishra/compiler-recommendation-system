@@ -5,7 +5,8 @@
 #include <two-phase-opt/common/SafeExecute.h>
 #include <two-phase-opt/tools/claude.h>
 
-static int answerPrompt() {
+static int answerPrompt()
+{
   ClaudeOptions O;
   O.Model = getenvOr("AIREC_CLAUDE_MODEL", O.Model);
   O.Effort = getenvOr("AIREC_CLAUDE_EFFORT", O.Effort);
@@ -16,6 +17,7 @@ static int answerPrompt() {
   return 0;
 }
 
-int main() {
+int main()
+{
   return airec::safeMain("ask_claude", [&] { return answerPrompt(); });
 }

@@ -10,11 +10,14 @@ struct MemoryAddress {
   int64_t d_offset = 0;
 
   bool isNull() const { return d_block == 0; }
+
   MemoryAddress advancedBy(int64_t Distance) const { return {d_block, d_offset + Distance}; }
 
-  bool operator<(const MemoryAddress &Other) const {
+  bool operator<(const MemoryAddress &Other) const
+  {
     return std::tie(d_block, d_offset) < std::tie(Other.d_block, Other.d_offset);
   }
+
   bool operator==(const MemoryAddress &Other) const { return d_block == Other.d_block && d_offset == Other.d_offset; }
 };
 

@@ -16,22 +16,29 @@ struct RuntimeValue {
   std::vector<RuntimeValue> d_elements{};
 
   bool isPoison() const { return d_kind == Kind::Poison; }
+
   bool isBits() const { return d_kind == Kind::Bits; }
+
   bool isAddress() const { return d_kind == Kind::Address; }
 
-  static RuntimeValue fromBits(llvm::APInt Bits) {
+  static RuntimeValue fromBits(llvm::APInt Bits)
+  {
     RuntimeValue Result;
     Result.d_kind = Kind::Bits;
     Result.d_bits = std::move(Bits);
     return Result;
   }
-  static RuntimeValue fromAddress(MemoryAddress Address) {
+
+  static RuntimeValue fromAddress(MemoryAddress Address)
+  {
     RuntimeValue Result;
     Result.d_kind = Kind::Address;
     Result.d_address = Address;
     return Result;
   }
-  static RuntimeValue fromElements(std::vector<RuntimeValue> Elements) {
+
+  static RuntimeValue fromElements(std::vector<RuntimeValue> Elements)
+  {
     RuntimeValue Result;
     Result.d_kind = Kind::Aggregate;
     Result.d_elements = std::move(Elements);

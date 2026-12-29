@@ -8,12 +8,17 @@ using namespace llvm;
 namespace airec {
 
 std::optional<std::string> ProofUtil::whyMutable(GlobalVariable *Object, Function *Initializer,
-                                                 const std::vector<MemoryBlock> &Memory, int RootBlock) {
+                                                 const std::vector<MemoryBlock> &Memory, int RootBlock)
+{
   PointerTracker Tracker(Object, Initializer, Memory);
-  if (!Tracker.run(RootBlock)) return Tracker.failureReason();
+  if (!Tracker.run(RootBlock))
+  {
+    return Tracker.failureReason();
+  }
   // Another file may supply its own copy of an inline function, compiled
   // differently. Use a private copy of the code that was actually checked.
-  for (Function *Original : Tracker.replaceableFunctions()) {
+  for (Function *Original : Tracker.replaceableFunctions())
+  {
     ValueToValueMapTy ValueMap;
     Function *PrivateCopy = CloneFunction(Original, ValueMap);
     PrivateCopy->setLinkage(GlobalValue::InternalLinkage);
@@ -26,36 +31,55 @@ std::optional<std::string> ProofUtil::whyMutable(GlobalVariable *Object, Functio
   return std::nullopt;
 }
 
-std::optional<std::string> ProofUtil::whyNotEquivalent(Function *Source, Function *Target) {
+std::optional<std::string> ProofUtil::whyNotEquivalent(Function *Source, Function *Target)
+{
   return safeExecute([&] { return findDifference(Source, Target); },
                      [](const std::exception &Error) { return std::string("solver error: ") + Error.what(); });
 }
 
-std::optional<std::string> ProofUtil::findDifference(Function *Source, Function *Target) {
+std::optional<std::string> ProofUtil::findDifference(Function *Source, Function *Target)
+{
   z3::context Context;
   const unsigned SolverLimit = 60000000;
   std::vector<z3::expr> Arguments;
-  for (Argument &Arg : Source->args()) {
+  for (Argument &Arg : Source->args())
+  {
     if (!Arg.getType()->isIntegerTy() || Arg.getType()->getIntegerBitWidth() > 64)
+    {
       return "it takes something other than plain integers";
-    if (!Arg.hasAttribute(Attribute::NoUndef)) return "an argument may be uninitialised";
+    }
+    if (!Arg.hasAttribute(Attribute::NoUndef))
+    {
+      return "an argument may be uninitialised";
+    }
     Arguments.push_back(
         Context.bv_const(("a" + std::to_string(Arg.getArgNo())).c_str(), Arg.getType()->getIntegerBitWidth()));
   }
-  if (!Source->getReturnType()->isIntegerTy()) return "it returns something other than a plain integer";
+  if (!Source->getReturnType()->isIntegerTy())
+  {
+    return "it returns something other than a plain integer";
+  }
   SymbolicExecutor SourceExecutor(Context, Arguments, SolverLimit);
   SymbolicExecutor TargetExecutor(Context, Arguments, SolverLimit);
-  if (!SourceExecutor.run(Source)) return "original: " + SourceExecutor.failureReason();
-  if (!TargetExecutor.run(Target)) return "replacement: " + TargetExecutor.failureReason();
+  if (!SourceExecutor.run(Source))
+  {
+    return "original: " + SourceExecutor.failureReason();
+  }
+  if (!TargetExecutor.run(Target))
+  {
+    return "replacement: " + TargetExecutor.failureReason();
+  }
   // Look for an input where the original is well defined and the replacement
   // is undefined, poison or different.
   unsigned Width = Source->getReturnType()->getIntegerBitWidth();
   const z3::expr False = Context.bool_val(false);
   auto mergeOutcomes = [&](const SymbolicExecutor &Executor, z3::expr &IsDefined, z3::expr &Result) {
     z3::expr IsBad = False;
-    for (const PathOutcome &Outcome : Executor.outcomes()) {
+    for (const PathOutcome &Outcome : Executor.outcomes())
+    {
       const auto &Returned = Outcome.d_returnValue;
-      if (Returned) {
+      if (Returned)
+      {
         IsDefined = IsDefined || (Outcome.d_condition && !Outcome.d_isUndefined && !Returned->d_isPoison);
         Result = z3::ite(Outcome.d_condition, Returned->d_value, Result);
       }
@@ -72,11 +96,20 @@ std::optional<std::string> ProofUtil::findDifference(Function *Source, Function 
   Solver.set("rlimit", SolverLimit);
   Solver.add(SourceDefined && !(TargetDefined && SourceResult == TargetResult));
   z3::check_result Different = Solver.check();
-  if (Different == z3::unsat) return std::nullopt;
-  if (Different == z3::unknown) return "the solver could not decide within its limit";
+  if (Different == z3::unsat)
+  {
+    return std::nullopt;
+  }
+  if (Different == z3::unknown)
+  {
+    return "the solver could not decide within its limit";
+  }
   std::string Message = "wrong for input";
   z3::model Counterexample = Solver.get_model();
-  for (auto &Arg : Arguments) Message += " " + Counterexample.eval(Arg, true).get_decimal_string(0);
+  for (auto &Arg : Arguments)
+  {
+    Message += " " + Counterexample.eval(Arg, true).get_decimal_string(0);
+  }
   return Message + ": the original returns " + Counterexample.eval(SourceResult, true).get_decimal_string(0) +
          ", the replacement " +
          (Counterexample.eval(TargetDefined, true).is_true()

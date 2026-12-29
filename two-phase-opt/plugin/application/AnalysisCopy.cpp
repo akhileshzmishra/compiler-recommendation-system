@@ -8,7 +8,8 @@ using namespace llvm;
 namespace airec {
 
 AnalysisCopy::AnalysisCopy(Function *Original, PassBuilder &PassBuilder, FunctionAnalysisManager &Analyses)
-    : d_analyses(Analyses) {
+    : d_analyses(Analyses)
+{
   ValueToValueMapTy ValueMap;
   d_function = CloneFunction(Original, ValueMap);
   d_function->setLinkage(GlobalValue::InternalLinkage);
@@ -20,20 +21,34 @@ AnalysisCopy::AnalysisCopy(Function *Original, PassBuilder &PassBuilder, Functio
 
 AnalysisCopy::~AnalysisCopy() { ApplyUtil::erase(d_function, d_analyses); }
 
-void AnalysisCopy::inlineCalls(const Function *Original) {
+void AnalysisCopy::inlineCalls(const Function *Original)
+{
   const int MaxRounds = 8;
   const size_t MaxCallsPerRound = 200;
-  for (int Round = 0; Round < MaxRounds; Round++) {
+  for (int Round = 0; Round < MaxRounds; Round++)
+  {
     std::vector<CallBase *> Calls;
     for (BasicBlock &Block : *d_function)
+    {
       for (Instruction &Inst : Block)
+      {
         if (auto *Call = dyn_cast<CallBase>(&Inst))
+        {
           if (Function *Callee = Call->getCalledFunction(); Callee && !Callee->isDeclaration() &&
                                                             !Callee->isInterposable() && Callee != Original &&
                                                             Callee != d_function)
+          {
             Calls.push_back(Call);
-    if (Calls.empty() || Calls.size() > MaxCallsPerRound) break;
-    for (CallBase *Call : Calls) {
+          }
+        }
+      }
+    }
+    if (Calls.empty() || Calls.size() > MaxCallsPerRound)
+    {
+      break;
+    }
+    for (CallBase *Call : Calls)
+    {
       InlineFunctionInfo InlineInfo;
       InlineFunction(*Call, InlineInfo);
     }

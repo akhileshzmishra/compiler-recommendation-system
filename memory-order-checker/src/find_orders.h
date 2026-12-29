@@ -47,6 +47,7 @@ public:
 private:
   struct Action : clang::ASTFrontendAction {
     FindOrders &out;
+
     explicit Action(FindOrders &o) : out(o) {}
 
     std::unique_ptr<clang::ASTConsumer> CreateASTConsumer(clang::CompilerInstance &, llvm::StringRef) override;

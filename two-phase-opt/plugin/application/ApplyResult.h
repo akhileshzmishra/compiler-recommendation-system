@@ -10,6 +10,7 @@ struct ApplyResult {
   std::string d_message{}; // what changed, or why nothing did
 
   static ApplyResult applied(std::string Message) { return {true, std::move(Message)}; }
+
   static ApplyResult rejected(std::string Reason) { return {false, std::move(Reason)}; }
 };
 

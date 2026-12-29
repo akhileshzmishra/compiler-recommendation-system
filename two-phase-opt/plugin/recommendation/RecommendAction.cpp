@@ -5,7 +5,8 @@
 namespace airec {
 
 std::unique_ptr<clang::ASTConsumer> RecommendAction::CreateASTConsumer(clang::CompilerInstance &Compiler,
-                                                                       llvm::StringRef) {
+                                                                       llvm::StringRef)
+{
   return std::make_unique<DeclarationAnnotator>(Compiler);
 }
 
