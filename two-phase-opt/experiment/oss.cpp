@@ -5,6 +5,7 @@
 #include <regex>
 #include <set>
 #include <two-phase-opt/common/SafeExecute.h>
+#include <two-phase-opt/common/ThrowRunTimeErrorIf.h>
 #include <two-phase-opt/tools/clang.h>
 #include <two-phase-opt/tools/prompts.h>
 
@@ -205,10 +206,7 @@ static json rewritable(const json &File, const std::vector<json> &Facts)
   Result R =
       run(compile(File, {"-c", "-o", "/dev/null"}),
           {.Extra = {{"AIREC_RECS", (T / "recs.json").string()}, {"AIREC_REWRITE_REQUESTS", (T / "ir").string()}}});
-  if (R.Code)
-  {
-    throw std::runtime_error(R.Err);
-  }
+  airec::throwRunTimeErrorIf(R.Code != 0, R.Err);
   static const std::regex Memory("\\b(load|store|alloca|invoke|ptr|float|double)\\b"), Call("call (?!.*@llvm\\.)");
   json Out = json::object();
   std::map<std::string, std::string> Sorted;
@@ -260,11 +258,9 @@ static int prepare(const fs::path &Sources, const fs::path &Work)
     const json &F = Files[I];
     fs::path D = folder(Work, I);
     fs::create_directories(D);
-    if (Result R = run(compile(F, {"-fsyntax-only"}), {.Extra = {{"AIREC_REQUESTS", (D / "facts.jsonl").string()}}});
-        R.Code)
-    {
-      throw std::runtime_error(R.Err);
-    }
+    Result Described =
+        run(compile(F, {"-fsyntax-only"}), {.Extra = {{"AIREC_REQUESTS", (D / "facts.jsonl").string()}}});
+    airec::throwRunTimeErrorIf(Described.Code != 0, Described.Err);
     auto Facts = readJsonLines(D / "facts.jsonl");
     Prepared P;
     P.Question = {{"name", F["name"]}, {"facts", readFile(D / "facts.jsonl")}, {"ir", rewritable(F, Facts)}};
@@ -274,10 +270,7 @@ static int prepare(const fs::path &Sources, const fs::path &Work)
     Result R =
         run(compile(F, {"-c", "-o", (D / "rules.o").string()}),
             {.Extra = {{"AIREC_REPORT", "1"}, {"AIREC_TRY_ALL", "1"}, {"AIREC_RECS", (D / "rules.json").string()}}});
-    if (R.Code)
-    {
-      throw std::runtime_error(R.Err);
-    }
+    airec::throwRunTimeErrorIf(R.Code != 0, R.Err);
     writeFile(D / "rules.log", R.Err);
     P.Rules = readReport(R.Err);
     return P;

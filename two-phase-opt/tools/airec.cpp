@@ -1,5 +1,6 @@
 // Runs the two model phases for one C++ file, then builds it.
 #include <two-phase-opt/common/SafeExecute.h>
+#include <two-phase-opt/common/ThrowRunTimeErrorIf.h>
 #include <two-phase-opt/tools/clang.h>
 #include <two-phase-opt/tools/prompts.h>
 
@@ -17,15 +18,11 @@ anywhere by default.
 static std::string ask(std::string Prompt)
 {
   std::string Command = getenvOr("AIREC_MODEL", "");
-  if (Command.empty())
-  {
-    throw std::runtime_error("Set AIREC_MODEL to a command that reads a prompt on stdin and prints the answer.");
-  }
+  airec::throwRunTimeErrorIf(Command.empty(),
+                             "Set AIREC_MODEL to a command that reads a prompt on stdin and prints the answer.");
   Result R = run({"/bin/sh", "-c", Command}, {.Input = std::move(Prompt)});
-  if (R.Code)
-  {
-    throw std::runtime_error(std::format("the model command failed with exit code {}\n{}", R.Code, R.Err));
-  }
+  airec::throwRunTimeErrorIf(
+      R.Code != 0, [&] { return std::format("the model command failed with exit code {}\n{}", R.Code, R.Err); });
   return stripFence(R.Out);
 }
 
@@ -63,10 +60,7 @@ static int tool(int Argc, char **Argv)
       return 1;
     }
     json Recs = json::parse(ask(std::string(RecommendPrompt) + readFile(Requests)));
-    if (!Recs.is_array())
-    {
-      throw std::runtime_error("the model did not answer with a JSON array");
-    }
+    airec::throwRunTimeErrorIf(!Recs.is_array(), "the model did not answer with a JSON array");
     writeFile(Dir / "recs.json", Recs.dump(1) + "\n");
     printf("%zu recommendations written to %s/recs.json\n", Recs.size(), Dir.c_str());
     return 0;

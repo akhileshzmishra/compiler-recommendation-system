@@ -22,6 +22,7 @@
 #include <string>
 #include <sys/wait.h>
 #include <thread>
+#include <two-phase-opt/common/ThrowRunTimeErrorIf.h>
 #include <unistd.h>
 #include <vector>
 
@@ -40,10 +41,7 @@ inline std::string getenvOr(const char *Name, std::string Default)
 inline std::string readFile(const fs::path &P)
 {
   std::ifstream In(P, std::ios::binary);
-  if (!In)
-  {
-    throw std::runtime_error("cannot read " + P.string());
-  }
+  airec::throwRunTimeErrorIf(!In, [&] { return "cannot read " + P.string(); });
   return {std::istreambuf_iterator<char>(In), {}};
 }
 
@@ -51,10 +49,7 @@ inline void writeFile(const fs::path &P, std::string_view Text)
 {
   std::ofstream Out(P, std::ios::binary);
   Out << Text;
-  if (!Out.flush())
-  {
-    throw std::runtime_error("cannot write " + P.string());
-  }
+  airec::throwRunTimeErrorIf(!Out.flush(), [&] { return "cannot write " + P.string(); });
 }
 
 // One JSON object per line, as written by AIREC_REQUESTS.
@@ -79,10 +74,7 @@ struct TempDir {
   TempDir()
   {
     std::string T = (fs::temp_directory_path() / "airec-XXXXXX").string();
-    if (!mkdtemp(T.data()))
-    {
-      throw std::runtime_error("cannot create a temporary directory");
-    }
+    airec::throwRunTimeErrorIf(!mkdtemp(T.data()), "cannot create a temporary directory");
     Path = T;
   }
 

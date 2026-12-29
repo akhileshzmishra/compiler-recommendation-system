@@ -1,5 +1,6 @@
 // Nanoseconds per call: plain Clang on the left, both phases on the right.
 #include <two-phase-opt/common/SafeExecute.h>
+#include <two-phase-opt/common/ThrowRunTimeErrorIf.h>
 #include <two-phase-opt/tools/clang.h>
 
 static fs::path BinDir;
@@ -7,19 +8,13 @@ static fs::path BinDir;
 static void must(const Args &Command, const Env &E = {})
 {
   Result R = run(Command, {.Extra = E});
-  if (R.Code)
-  {
-    throw std::runtime_error(std::format("{} failed\n{}", Command[0], R.Err));
-  }
+  airec::throwRunTimeErrorIf(R.Code != 0, [&] { return std::format("{} failed\n{}", Command[0], R.Err); });
 }
 
 static void show(const fs::path &Plain, const fs::path &New)
 {
   Result A = run({Plain.string()}), B = run({New.string()});
-  if (A.Code || B.Code)
-  {
-    throw std::runtime_error("a benchmark failed");
-  }
+  airec::throwRunTimeErrorIf(A.Code != 0 || B.Code != 0, "a benchmark failed");
   std::istringstream X(A.Out), Y(B.Out);
   std::string NameA, NameB, NsA, NsB;
   while (X >> NameA >> NsA && Y >> NameB >> NsB)
