@@ -11,12 +11,16 @@ uint32_t round_up_pow2(uint32_t);
 void blend(uint8_t *__restrict, const uint8_t *__restrict, const uint8_t *__restrict, int, int);
 #include <algorithm>
 #include <chrono>
-template <class F> void t(const char *n, F f) {
+
+template <class F> void t(const char *n, F f)
+{
   double best = 1e9;
-  for (int r = 0; r < 15; r++) {
+  for (int r = 0; r < 15; r++)
+  {
     auto a = std::chrono::steady_clock::now();
     unsigned s = 0;
-    for (unsigned i = 0; i < 200000; i++) {
+    for (unsigned i = 0; i < 200000; i++)
+    {
       s += f(i);
       asm volatile("" : "+r"(s)::"memory");
     }
@@ -25,7 +29,9 @@ template <class F> void t(const char *n, F f) {
   }
   printf("%s %.2f\n", n, best);
 }
-int main() {
+
+int main()
+{
 #define T(f, m) t(#f, [](unsigned i) { return f((i * 2654435761u) m); });
   T(crc8_byte, >> 24)
   T(is_prime, % 4096)
@@ -36,7 +42,10 @@ int main() {
   T(round_up_pow2, >> 1)
   static uint8_t a[1024], b[1024], o[1024];
   t("blend_div2_per_16_pixels", [](unsigned i) {
-    if (i % 64 == 0) blend(o, a, b, 1024, 2);
+    if (i % 64 == 0)
+    {
+      blend(o, a, b, 1024, 2);
+    }
     return o[i & 1023];
   });
 }

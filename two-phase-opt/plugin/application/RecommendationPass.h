@@ -16,7 +16,9 @@ namespace airec {
 class RecommendationPass : public llvm::PassInfoMixin<RecommendationPass> {
 public:
   explicit RecommendationPass(std::shared_ptr<ApplyState> State) : d_state(std::move(State)) {}
+
   static bool isRequired() { return true; }
+
   llvm::PreservedAnalyses run(llvm::Module &Module, llvm::ModuleAnalysisManager &Analyses);
 
 private:

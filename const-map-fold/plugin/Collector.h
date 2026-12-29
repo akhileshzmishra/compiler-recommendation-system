@@ -9,6 +9,7 @@ namespace cmf {
 
 struct Collector : clang::RecursiveASTVisitor<Collector> {
   bool shouldVisitTemplateInstantiations() const { return true; }
+
   bool shouldVisitImplicitCode() const { return true; }
 
   // Uninstantiated templates generate no code.

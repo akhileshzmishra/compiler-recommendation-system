@@ -8,41 +8,52 @@ using namespace llvm;
 
 namespace airec {
 
-void ApplyUtil::report(StringRef Symbol, StringRef Kind, const ApplyResult &Result) {
+void ApplyUtil::report(StringRef Symbol, StringRef Kind, const ApplyResult &Result)
+{
   const StringRef Outcome = Result.d_isApplied ? "applied " : "rejected ";
   PluginUtil::report("apply", Outcome + Symbol + ": " + Kind + ", " + Result.d_message);
 }
 
-void ApplyUtil::simplify(Function &Function, PassBuilder &PassBuilder, FunctionAnalysisManager &Analyses) {
+void ApplyUtil::simplify(Function &Function, PassBuilder &PassBuilder, FunctionAnalysisManager &Analyses)
+{
   auto Passes = PassBuilder.buildFunctionSimplificationPipeline(OptimizationLevel::O2, ThinOrFullLTOPhase::None);
   Analyses.invalidate(Function, PreservedAnalyses::none());
   PreservedAnalyses Preserved = Passes.run(Function, Analyses);
   Analyses.invalidate(Function, Preserved);
 }
 
-void ApplyUtil::erase(Function *Function, FunctionAnalysisManager &Analyses) {
+void ApplyUtil::erase(Function *Function, FunctionAnalysisManager &Analyses)
+{
   Analyses.clear(*Function, Function->getName());
   Function->eraseFromParent();
 }
 
-double ApplyUtil::estimateCost(Function &Function, FunctionAnalysisManager &Analyses) {
+double ApplyUtil::estimateCost(Function &Function, FunctionAnalysisManager &Analyses)
+{
   const double ExtraDivisionCost = 20;
   Analyses.invalidate(Function, PreservedAnalyses::none());
   auto &Frequencies = Analyses.getResult<BlockFrequencyAnalysis>(Function);
   auto &TargetInfo = Analyses.getResult<TargetIRAnalysis>(Function);
   double Total = 0;
   for (BasicBlock &Block : Function)
-    for (Instruction &Inst : Block) {
+  {
+    for (Instruction &Inst : Block)
+    {
       auto LlvmCost = TargetInfo.getInstructionCost(&Inst, TargetTransformInfo::TCK_SizeAndLatency);
       double Cost = LlvmCost.isValid() ? double(LlvmCost.getValue().value()) : 1;
       // LLVM rates a division like a few additions; a real one is far slower.
-      if (Inst.isIntDivRem() && !isa<Constant>(Inst.getOperand(1))) Cost += ExtraDivisionCost;
+      if (Inst.isIntDivRem() && !isa<Constant>(Inst.getOperand(1)))
+      {
+        Cost += ExtraDivisionCost;
+      }
       Total += Cost * Frequencies.getBlockFreq(&Block).getFrequency() / Frequencies.getEntryFreq().getFrequency();
     }
+  }
   return Total;
 }
 
-std::string ApplyUtil::describeCosts(double Before, double After) {
+std::string ApplyUtil::describeCosts(double Before, double After)
+{
   std::string Text;
   raw_string_ostream(Text) << format("%.1f to %.1f", Before, After);
   return Text;

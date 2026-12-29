@@ -20,10 +20,13 @@ struct PointerTarget {
   int64_t d_offset = 0;
   int64_t d_stride = 0;
 
-  bool operator==(const PointerTarget &Other) const {
+  bool operator==(const PointerTarget &Other) const
+  {
     return d_block == Other.d_block && d_offset == Other.d_offset && d_stride == Other.d_stride;
   }
-  bool operator<(const PointerTarget &Other) const {
+
+  bool operator<(const PointerTarget &Other) const
+  {
     return std::tie(d_block, d_offset, d_stride) < std::tie(Other.d_block, Other.d_offset, Other.d_stride);
   }
 };
@@ -67,19 +70,26 @@ private:
   bool followCall(llvm::CallBase &Call, llvm::Use &ArgumentUse, const PointerInfo &Info);
 
   // Calls Visit(pointer) for each stored pointer that a read of ReadSize bytes at Target overlaps.
-  template <class Visitor>
-  void visitStoredPointers(const PointerTarget &Target, uint64_t ReadSize, Visitor Visit) const {
+  template <class Visitor> void visitStoredPointers(const PointerTarget &Target, uint64_t ReadSize, Visitor Visit) const
+  {
     const int64_t PointerSize = MemoryBlock::PointerSize, Size = int64_t(ReadSize), Stride = Target.d_stride;
-    for (auto &[SlotOffset, StoredPointer] : d_memory[Target.d_block].d_pointers) {
+    for (auto &[SlotOffset, StoredPointer] : d_memory[Target.d_block].d_pointers)
+    {
       int64_t Distance = SlotOffset - Target.d_offset;
       bool Overlaps = false;
-      if (Stride == 0) {
+      if (Stride == 0)
+      {
         Overlaps = Distance > -PointerSize && Distance < Size;
-      } else {
+      }
+      else
+      {
         int64_t Remainder = ((Distance % Stride) + Stride) % Stride;
         Overlaps = Remainder < Size || Remainder > Stride - PointerSize;
       }
-      if (Overlaps) Visit(StoredPointer);
+      if (Overlaps)
+      {
+        Visit(StoredPointer);
+      }
     }
   }
 };

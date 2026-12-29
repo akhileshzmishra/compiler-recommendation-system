@@ -8,8 +8,10 @@
 #include <two-phase-opt/tools/claude.h>
 #include <two-phase-opt/tools/prompts.h>
 
-static int askAllQuestions(int Argc, char **Argv) {
-  if (Argc != 3) {
+static int askAllQuestions(int Argc, char **Argv)
+{
+  if (Argc != 3)
+  {
     fprintf(stderr, "ask_all questions.json answers.json\n");
     return 1;
   }
@@ -26,7 +28,10 @@ static int askAllQuestions(int Argc, char **Argv) {
   auto Ask = [&](const std::string &Key, const std::string &Label, const std::string &Prompt) {
     {
       std::lock_guard Lock(M);
-      if (Answers.contains(Key)) return;
+      if (Answers.contains(Key))
+      {
+        return;
+      }
       printf("asking about %s\n", Label.c_str());
       fflush(stdout);
     }
@@ -59,18 +64,31 @@ static int askAllQuestions(int Argc, char **Argv) {
   struct Rewrite {
     std::string Key, Label, Prompt;
   };
+
   std::vector<Rewrite> Rewrites;
-  for (const json &F : Files) {
+  for (const json &F : Files)
+  {
     std::string Name = F["name"];
-    if (!Answers.contains("recommend/" + Name)) continue;
+    if (!Answers.contains("recommend/" + Name))
+    {
+      continue;
+    }
     json Recs = json::parse(stripFence(Answers["recommend/" + Name]["text"]), nullptr, false);
-    if (!Recs.is_array()) continue; // counted as a bad answer when the results are read
-    for (const json &R : Recs) {
+    if (!Recs.is_array())
+    {
+      continue; // counted as a bad answer when the results are read
+    }
+    for (const json &R : Recs)
+    {
       if (!R.is_object() || !R.contains("symbol") || !R["symbol"].is_string() || R.value("kind", "") != "rewrite")
+      {
         continue;
+      }
       std::string Symbol = R["symbol"];
       if (!F["ir"].contains(Symbol))
+      {
         continue; // the apply phase cannot check this function, so an answer would be wasted
+      }
       std::string Idea = R.contains("idea") && R["idea"].is_string() ? R["idea"].get<std::string>() : "";
       std::replace(Idea.begin(), Idea.end(), '\n', ' ');
       Rewrites.push_back({"rewrite/" + Name + "/" + Symbol, Symbol,
@@ -86,7 +104,8 @@ static int askAllQuestions(int Argc, char **Argv) {
       3);
 
   long long In = 0, Out = 0;
-  for (auto &[K, A] : Answers.items()) {
+  for (auto &[K, A] : Answers.items())
+  {
     In += A["usage"].value("input_tokens", 0);
     Out += A["usage"].value("output_tokens", 0);
   }
@@ -95,6 +114,7 @@ static int askAllQuestions(int Argc, char **Argv) {
   return Failures > 0;
 }
 
-int main(int Argc, char **Argv) {
+int main(int Argc, char **Argv)
+{
   return airec::safeMain("ask_all", [&] { return askAllQuestions(Argc, Argv); });
 }

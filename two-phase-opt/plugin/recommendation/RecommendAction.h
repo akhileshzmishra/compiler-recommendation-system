@@ -12,7 +12,9 @@ public:
   // Called by Clang; the names are fixed.
   std::unique_ptr<clang::ASTConsumer> CreateASTConsumer(clang::CompilerInstance &Compiler,
                                                         llvm::StringRef InputFile) override;
+
   bool ParseArgs(const clang::CompilerInstance &, const std::vector<std::string> &) override { return true; }
+
   ActionType getActionType() override { return AddBeforeMainAction; }
 };
 

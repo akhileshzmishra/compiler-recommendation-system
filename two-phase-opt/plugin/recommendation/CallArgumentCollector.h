@@ -21,6 +21,7 @@ public:
 
 private:
   using ValueCounts = std::map<int64_t, int64_t>;
+
   struct FunctionCalls {
     int64_t d_callCount = 0;
     std::map<unsigned, ValueCounts> d_constantArguments{}; // by parameter index

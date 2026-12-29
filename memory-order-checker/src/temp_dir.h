@@ -10,6 +10,7 @@ public:
   ~TempDir();
   TempDir(const TempDir &) = delete;
   TempDir &operator=(const TempDir &) = delete;
+
   const std::filesystem::path &path() const { return path_; }
 
 private:

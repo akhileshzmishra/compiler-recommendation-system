@@ -29,7 +29,9 @@ public:
 
 private:
   Status status(const Change &change);
+
   bool passes(const Change &change) { return status(change) == Status::pass; }
+
   std::vector<Change> fixes_among(const std::vector<Change> &candidates);
   Change lower(Change change);
 

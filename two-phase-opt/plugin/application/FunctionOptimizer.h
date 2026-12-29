@@ -16,7 +16,9 @@ namespace airec {
 class FunctionOptimizer {
 public:
   FunctionOptimizer(llvm::Function *Function, llvm::PassBuilder &PassBuilder, llvm::FunctionAnalysisManager &Analyses)
-      : d_function(Function), d_passBuilder(PassBuilder), d_analyses(Analyses) {}
+      : d_function(Function), d_passBuilder(PassBuilder), d_analyses(Analyses)
+  {
+  }
 
   ApplyResult applyTable(const llvm::json::Object &Recommendation);
   ApplyResult applyRewrite(const llvm::json::Object &Recommendation);

@@ -15,7 +15,9 @@ namespace airec {
 class ObjectFreezer {
 public:
   ObjectFreezer(llvm::GlobalVariable *Object, llvm::Function *Initializer)
-      : d_object(Object), d_initializer(Initializer), d_module(*Object->getParent()) {}
+      : d_object(Object), d_initializer(Initializer), d_module(*Object->getParent())
+  {
+  }
 
   // The function that builds this object at start-up, or null.
   static llvm::Function *findInitializer(llvm::GlobalVariable *Object);

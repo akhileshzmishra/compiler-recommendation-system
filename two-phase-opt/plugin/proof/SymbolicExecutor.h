@@ -29,12 +29,15 @@ public:
   // SolverLimit is a step count, not a time limit, so builds repeat.
   SymbolicExecutor(z3::context &Context, std::vector<z3::expr> Arguments, unsigned SolverLimit)
       : d_context(Context), d_arguments(std::move(Arguments)), d_solverLimit(SolverLimit),
-        d_true(Context.bool_val(true)), d_false(Context.bool_val(false)) {}
+        d_true(Context.bool_val(true)), d_false(Context.bool_val(false))
+  {
+  }
 
   // Follows every path. On failure, failureReason() says why.
   bool run(llvm::Function *Subject);
 
   const std::vector<PathOutcome> &outcomes() const { return d_outcomes; }
+
   const std::string &failureReason() const { return d_failureReason; }
 
 private:
@@ -62,7 +65,9 @@ private:
   bool lookUp(const ValueMap &Values, llvm::Value *Operand, std::optional<SymbolicValue> &Result);
 
   z3::expr makeConstant(const llvm::APInt &Value);
+
   z3::expr boolToBit(z3::expr Condition) { return z3::ite(Condition, d_context.bv_val(1, 1), d_context.bv_val(0, 1)); }
+
   z3::expr countOnes(z3::expr Value, unsigned Width);
   z3::expr countZeros(z3::expr Value, unsigned Width, bool Leading);
 };

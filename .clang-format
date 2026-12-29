@@ -2,8 +2,22 @@ BasedOnStyle: LLVM
 Standard: Latest
 ColumnLimit: 120
 AllowShortFunctionsOnASingleLine: All
-AllowShortIfStatementsOnASingleLine: WithoutElse
-AllowShortLoopsOnASingleLine: true
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
 AllowShortCaseLabelsOnASingleLine: true
 SortIncludes: CaseSensitive
 IncludeBlocks: Preserve
+# Opening braces of functions and of if, for, while and switch go on their own line.
+BreakBeforeBraces: Custom
+BraceWrapping:
+  AfterFunction: true
+  AfterControlStatement: Always
+  BeforeElse: true
+  BeforeCatch: true
+
+# At most one empty line in a row, and one between definitions.
+MaxEmptyLinesToKeep: 1
+SeparateDefinitionBlocks: Always
+
+# if, else, for and while always have braces.
+InsertBraces: true

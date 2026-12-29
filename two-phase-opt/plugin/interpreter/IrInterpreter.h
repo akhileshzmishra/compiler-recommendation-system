@@ -37,9 +37,13 @@ public:
   std::optional<RuntimeValue> run(llvm::Function *Function, std::vector<RuntimeValue> Arguments);
 
   const std::vector<MemoryBlock> &memory() const { return d_memory; }
+
   const std::string &failureReason() const { return d_failureReason; }
+
   uint64_t executedSteps() const { return d_executedSteps; }
+
   const std::vector<ExitHandler> &exitHandlers() const { return d_exitHandlers; }
+
   std::vector<ExitHandler> takeExitHandlers() { return std::exchange(d_exitHandlers, {}); }
 
 private:

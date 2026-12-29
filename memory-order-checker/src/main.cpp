@@ -39,7 +39,8 @@ cl::opt<std::string> cflags("cflags", cl::value_desc("flags"), cl::cat(category)
                             cl::desc("Extra compiler flags, as one string"));
 cl::opt<bool> json("json", cl::cat(category), cl::desc("Print machine-readable output"));
 
-std::vector<std::string> split_flags(const std::string &text) {
+std::vector<std::string> split_flags(const std::string &text)
+{
   llvm::BumpPtrAllocator allocator;
   llvm::StringSaver saver(allocator);
   llvm::SmallVector<const char *> parts;
@@ -49,15 +50,18 @@ std::vector<std::string> split_flags(const std::string &text) {
 
 } // namespace
 
-int main(int argc, char **argv) {
+int main(int argc, char **argv)
+{
   cl::HideUnrelatedOptions(category);
   std::string errors;
   llvm::raw_string_ostream error_stream(errors);
-  if (!cl::ParseCommandLineOptions(argc, argv, "Find memory orders that are too weak\n", &error_stream)) {
+  if (!cl::ParseCommandLineOptions(argc, argv, "Find memory orders that are too weak\n", &error_stream))
+  {
     std::print(stderr, "{}", errors);
     return usage_error;
   }
-  if (unroll < 0 || timeout <= 0) {
+  if (unroll < 0 || timeout <= 0)
+  {
     std::println(stderr, "mocheck: --unroll and --timeout must be positive");
     return usage_error;
   }
@@ -66,13 +70,23 @@ int main(int argc, char **argv) {
       .unroll = unroll, .timeout_seconds = timeout, .weak_cas = weak_cas, .compiler_flags = split_flags(cflags)};
   std::vector<mocheck::Report> reports;
   int exit_code = 0;
-  for (const std::string &file : files) {
+  for (const std::string &file : files)
+  {
     reports.push_back(mocheck::analyse(file, options));
     exit_code = std::max(exit_code, std::to_underlying(reports.back().verdict));
-    if (json) continue;
-    if (reports.size() > 1) std::println("\n{:-<72}", "");
+    if (json)
+    {
+      continue;
+    }
+    if (reports.size() > 1)
+    {
+      std::println("\n{:-<72}", "");
+    }
     std::print("{}", mocheck::to_text(reports.back()));
   }
-  if (json) std::print("{}", mocheck::to_json(reports));
+  if (json)
+  {
+    std::print("{}", mocheck::to_json(reports));
+  }
   return exit_code;
 }
