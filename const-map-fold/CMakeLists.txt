@@ -38,6 +38,16 @@ foreach(seed 1 2 3)
   add_test(NAME const-map-fold.fuzz-${seed} COMMAND fuzz ${seed})
 endforeach()
 
+# Checks on the generated IR. lit and FileCheck come with llvm-20-tools.
+find_package(Python3 COMPONENTS Interpreter)
+find_file(LLVM_LIT NAMES lit.py PATHS ${LLVM_TOOLS_BINARY_DIR}/../build/utils/lit NO_DEFAULT_PATH)
+if(Python3_FOUND AND LLVM_LIT)
+  add_test(NAME const-map-fold.ir COMMAND Python3::Interpreter ${LLVM_LIT} -v
+    -D build=${CMAKE_CURRENT_BINARY_DIR} -D llvm_tools=${LLVM_TOOLS_BINARY_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/tests/ir)
+else()
+  message(STATUS "const-map-fold.ir is skipped: Python 3 or lit was not found")
+endif()
+
 # Benchmark: the same source with and without the plugin.
 add_custom_command(OUTPUT maps.inc COMMAND gen_maps > maps.inc DEPENDS gen_maps VERBATIM)
 find_program(MAPFOLD_CLANGXX NAMES clang++-20 REQUIRED)

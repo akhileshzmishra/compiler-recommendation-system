@@ -41,3 +41,13 @@ enable_testing()
 add_test(NAME two-phase-opt.cases COMMAND two_phase_tests)
 add_test(NAME two-phase-opt.fuzz COMMAND fuzz_tests 60)
 set_tests_properties(two-phase-opt.cases two-phase-opt.fuzz PROPERTIES PROCESSORS 4)
+
+# Checks on the generated IR. lit and FileCheck come with llvm-20-tools.
+find_package(Python3 COMPONENTS Interpreter)
+find_file(LLVM_LIT NAMES lit.py PATHS ${LLVM_TOOLS_BINARY_DIR}/../build/utils/lit NO_DEFAULT_PATH)
+if(Python3_FOUND AND LLVM_LIT)
+  add_test(NAME two-phase-opt.ir COMMAND Python3::Interpreter ${LLVM_LIT} -v
+    -D build=${CMAKE_CURRENT_BINARY_DIR} -D llvm_tools=${LLVM_TOOLS_BINARY_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/tests/ir)
+else()
+  message(STATUS "two-phase-opt.ir is skipped: Python 3 or lit was not found")
+endif()

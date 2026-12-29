@@ -20,6 +20,17 @@ The first build downloads GenMC from GitHub and compiles it, which takes a few m
 `make help` lists the other targets, such as `make two-phase-opt` for a single tool and `make bench`.
 `make LLVM=/path/to/llvm-20` uses another LLVM 20 installation.
 
+On macOS, or any system with Docker:
+
+    make docker              # builds everything and runs all tests in a container
+    make docker RUN=bench    # runs another target
+    make docker-shell        # opens a shell with all packages installed
+
+The image holds the packages only. The source is mounted from this folder and the build is kept in a Docker volume.
+It is an x86-64 image, so it runs under emulation, and slower, on Apple silicon.
+
+GitHub Actions uses the same image to run the tests on every pull request.
+
 The Makefile runs CMake, so the folder also opens directly in CLion.
 
 ## Use
