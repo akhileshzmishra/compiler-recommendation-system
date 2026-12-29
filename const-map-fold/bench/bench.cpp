@@ -26,14 +26,14 @@ template <class F> void run(const char *name, F f)
   std::printf("%s,%.2f,%lu\n", name, best, sink);
 }
 
-constexpr size_t Q = 1 << 14; // distinct queries, cycled to 1M lookups
+constexpr size_t queryCount = 1 << 14; // distinct queries, cycled to 1M lookups
 #define INTS(M)                                                                                                        \
   NOINLINE unsigned long go_##M(const std::vector<int> &q)                                                             \
   {                                                                                                                    \
     unsigned long s = 0;                                                                                               \
     for (int i = 0; i < 1000000; ++i)                                                                                  \
     {                                                                                                                  \
-      auto it = M.find(q[i & (Q - 1)]);                                                                                \
+      auto it = M.find(q[i & (queryCount - 1)]);                                                                       \
       if (it != M.end())                                                                                               \
       {                                                                                                                \
         s += it->second;                                                                                               \
@@ -47,7 +47,7 @@ constexpr size_t Q = 1 << 14; // distinct queries, cycled to 1M lookups
     unsigned long s = 0;                                                                                               \
     for (int i = 0; i < 1000000; ++i)                                                                                  \
     {                                                                                                                  \
-      auto it = M.find(q[i & (Q - 1)]);                                                                                \
+      auto it = M.find(q[i & (queryCount - 1)]);                                                                       \
       if (it != M.end())                                                                                               \
       {                                                                                                                \
         s += it->second;                                                                                               \
@@ -93,7 +93,7 @@ template <class T, class M> std::vector<T> queries(const M &m, T miss)
   }
   std::mt19937 g(1);
   std::vector<T> q;
-  for (size_t i = 0; i < Q; ++i)
+  for (size_t i = 0; i < queryCount; ++i)
   {
     q.push_back(g() % 10 == 0 ? miss : keys[g() % keys.size()]); // 90% hits
   }

@@ -15,11 +15,11 @@ namespace airec {
 
 class RecommendationPass : public llvm::PassInfoMixin<RecommendationPass> {
 public:
-  explicit RecommendationPass(std::shared_ptr<ApplyState> State) : d_state(std::move(State)) {}
+  explicit RecommendationPass(std::shared_ptr<ApplyState> state) : d_state(std::move(state)) {}
 
   static bool isRequired() { return true; }
 
-  llvm::PreservedAnalyses run(llvm::Module &Module, llvm::ModuleAnalysisManager &Analyses);
+  llvm::PreservedAnalyses run(llvm::Module &module, llvm::ModuleAnalysisManager &analyses);
 
 private:
   struct Recommendation {
@@ -30,10 +30,10 @@ private:
   std::shared_ptr<ApplyState> d_state{};
 
   // Reads the recommendations, and removes their annotations from the module.
-  static std::vector<Recommendation> takeRecommendations(llvm::Module &Module);
+  static std::vector<Recommendation> takeRecommendations(llvm::Module &module);
 
   // Returns a reason if the object cannot be frozen.
-  std::optional<std::string> planFreeze(llvm::GlobalVariable *Object);
+  std::optional<std::string> planFreeze(llvm::GlobalVariable *object);
 };
 
 } // namespace airec

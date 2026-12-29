@@ -3,46 +3,47 @@
 #include <two-phase-opt/tests/cases.h>
 #include <two-phase-opt/tools/clang.h>
 
-inline const fs::path Cases = fs::path(AIREC_SOURCE_DIR) / "tests/cases";
-inline fs::path BinDir; // where the plugin is; set by main
+inline const fs::path cases = fs::path(AIREC_SOURCE_DIR) / "tests/cases";
+inline fs::path binDir; // where the plugin is; set by main
 
 struct Comparison {
-  std::string Error; // empty when both versions behave the same
-  std::string Log;   // the plugin's report
+  std::string d_error; // empty when both versions behave the same
+  std::string d_log;   // the plugin's report
 
   int applied() const
   {
-    int N = 0;
-    std::istringstream In(Log);
-    for (std::string L; std::getline(In, L);)
+    int n = 0;
+    std::istringstream in(d_log);
+    for (std::string l; std::getline(in, l);)
     {
-      N += L.starts_with("apply: applied");
+      n += l.starts_with("apply: applied");
     }
-    return N;
+    return n;
   }
 };
 
-inline Result quiet(const Args &Command, Env E = {}, int Timeout = 60)
+inline Result quiet(const Args &command, Env e = {}, int timeout = 60)
 {
-  E.emplace("AIREC_REPORT", "1");
-  return run(Command, {.Extra = std::move(E), .TimeoutSeconds = Timeout});
+  e.emplace("AIREC_REPORT", "1");
+  return run(command, {.d_extra = std::move(e), .d_timeoutSeconds = timeout});
 }
 
-inline Comparison both(const fs::path &Source, const TempDir &D, const Env &E, const std::string &Level)
+inline Comparison both(const fs::path &source, const TempDir &d, const Env &e, const std::string &level)
 {
-  std::string A = (D / "plain").string(), B = (D / "new").string();
-  Args Flags{"-std=c++23", Level, "-w", Source.string(), "-o"};
-  Result P = quiet(Args{clangxx()} + Flags + Args{A}), Q = quiet(withPlugin(BinDir, Flags + Args{B}), E);
-  if (P.Code || Q.Code)
+  std::string a = (d / "plain").string(), b = (d / "new").string();
+  Args flags{"-std=c++23", level, "-w", source.string(), "-o"};
+  Result p = quiet(Args{clangxx()} + flags + Args{a}), q = quiet(withPlugin(binDir, flags + Args{b}), e);
+  if (p.d_code || q.d_code)
   {
-    std::string Text = P.Err + Q.Err;
-    return {"does not compile: " + Text.substr(Text.size() > 600 ? Text.size() - 600 : 0), ""};
+    std::string text = p.d_err + q.d_err;
+    return {"does not compile: " + text.substr(text.size() > 600 ? text.size() - 600 : 0), ""};
   }
-  Result X = quiet({A}, {}, 10), Y = quiet({B}, {}, 10);
-  if (X.Out != Y.Out || X.Code != Y.Code)
+  Result x = quiet({a}, {}, 10), y = quiet({b}, {}, 10);
+  if (x.d_out != y.d_out || x.d_code != y.d_code)
   {
-    return {std::format("OUTPUT CHANGED: '{}' became '{}' (exit {})", X.Out.substr(0, 80), Y.Out.substr(0, 80), Y.Code),
-            Q.Err};
+    return {std::format("OUTPUT CHANGED: '{}' became '{}' (exit {})", x.d_out.substr(0, 80), y.d_out.substr(0, 80),
+                        y.d_code),
+            q.d_err};
   }
-  return {"", Q.Err};
+  return {"", q.d_err};
 }

@@ -32,13 +32,13 @@ TempDir::TempDir()
   {
     throw std::system_error(errno, std::generic_category(), "mkdtemp");
   }
-  path_ = pattern;
+  d_path = pattern;
 }
 
 TempDir::~TempDir()
 {
   std::error_code ignored;
-  fs::remove_all(path_, ignored);
+  fs::remove_all(d_path, ignored);
 }
 
 namespace {
@@ -73,8 +73,8 @@ std::vector<std::string> split_lines(std::string_view text)
 
 /// The rest of the first line that starts with `prefix`, searching from `from`.
 struct PrefixedLine {
-  std::size_t index;
-  std::string rest;
+  std::size_t d_index;
+  std::string d_rest;
 };
 
 std::optional<PrefixedLine> find_line(const std::vector<std::string> &lines, std::string_view prefix,
@@ -100,33 +100,33 @@ std::optional<Access> parse_access(const std::string &label)
     return std::nullopt;
   }
   Access a;
-  a.is_rmw = m.length(1) > 0;
-  a.is_read = m.str(2) == "R";
-  a.order = mode_name(m.str(3));
-  a.variable = m.str(4);
-  while (a.variable.ends_with('.')) // GenMC prints the wrapped member as "name."
+  a.d_isRmw = m.length(1) > 0;
+  a.d_isRead = m.str(2) == "R";
+  a.d_order = mode_name(m.str(3));
+  a.d_variable = m.str(4);
+  while (a.d_variable.ends_with('.')) // GenMC prints the wrapped member as "name."
   {
-    a.variable.pop_back();
+    a.d_variable.pop_back();
   }
-  a.value = m.str(5);
+  a.d_value = m.str(5);
   if (m.str(6) == "INIT")
   {
-    a.from = Access::From::initial_value;
+    a.d_from = Access::From::initial_value;
   }
   else if (m.str(6) == "BOTTOM")
   {
-    a.from = Access::From::uninitialised;
+    a.d_from = Access::From::uninitialised;
   }
   else if (m[6].matched)
   {
-    a.from = Access::From::event;
-    a.source = {to_int(m[7]), to_int(m[8])};
+    a.d_from = Access::From::event;
+    a.d_source = {to_int(m[7]), to_int(m[8])};
   }
   return a;
 }
 
 /// Turn GenMC's error graph into per-thread lists of events.
-std::vector<Thread> parse_graph(std::span<const std::string> lines, const std::string &file_name)
+std::vector<Thread> parse_graph(std::span<const std::string> lines, const std::string &fileName)
 {
   static const std::regex header(R"(<-?\d+, (\d+)>.*)");
   static const std::regex event(R"(\s+\((\d+), (\d+)\): (.*))");
@@ -144,7 +144,7 @@ std::vector<Thread> parse_graph(std::span<const std::string> lines, const std::s
     {
       const int id = to_int(m[1]);
       current = &threads[id];
-      current->id = id;
+      current->d_id = id;
       continue;
     }
     if (line.starts_with("Coherence"))
@@ -155,34 +155,34 @@ std::vector<Thread> parse_graph(std::span<const std::string> lines, const std::s
     {
       continue;
     }
-    Event e{.id = {current->id, to_int(m[2])}, .label = m.str(3)};
-    e.label.erase(e.label.find_last_not_of(" \t") + 1);
-    if (std::regex_search(e.label, m, place))
+    Event e{.d_id = {current->d_id, to_int(m[2])}, .d_label = m.str(3)};
+    e.d_label.erase(e.d_label.find_last_not_of(" \t") + 1);
+    if (std::regex_search(e.d_label, m, place))
     {
-      e.line = to_int(m[2]);
-      e.shown = m.str(1) == file_name;
+      e.d_line = to_int(m[2]);
+      e.d_shown = m.str(1) == fileName;
     }
-    if (std::regex_match(e.label, m, create) && e.shown)
+    if (std::regex_match(e.d_label, m, create) && e.d_shown)
     {
-      started[to_int(m[1])] = *e.line;
+      started[to_int(m[1])] = *e.d_line;
     }
-    e.access = parse_access(e.label);
-    e.failed_assert = e.label.starts_with("ERROR");
-    if (!e.access && !e.failed_assert && !std::regex_match(e.label, fence))
+    e.d_access = parse_access(e.d_label);
+    e.d_failedAssert = e.d_label.starts_with("ERROR");
+    if (!e.d_access && !e.d_failedAssert && !std::regex_match(e.d_label, fence))
     {
-      e.shown = false;
+      e.d_shown = false;
     }
-    current->events.push_back(std::move(e));
+    current->d_events.push_back(std::move(e));
   }
 
   // Unnamed writes where main starts a thread only store the thread's arguments.
   if (const auto main = threads.find(0); main != threads.end())
   {
-    for (Event &e : main->second.events)
+    for (Event &e : main->second.d_events)
     {
-      if (e.access && e.access->variable.empty() && std::ranges::contains(started | std::views::values, e.line))
+      if (e.d_access && e.d_access->d_variable.empty() && std::ranges::contains(started | std::views::values, e.d_line))
       {
-        e.shown = false;
+        e.d_shown = false;
       }
     }
   }
@@ -192,7 +192,7 @@ std::vector<Thread> parse_graph(std::span<const std::string> lines, const std::s
   {
     if (const auto it = started.find(id); it != started.end())
     {
-      thread.started_line = it->second;
+      thread.d_startedLine = it->second;
     }
     result.push_back(std::move(thread));
   }
@@ -210,13 +210,13 @@ std::vector<EventId> parse_event_ids(const std::string &line)
   return ids;
 }
 
-CheckResult unknown(std::string why) { return {.status = CheckResult::Status::unknown, .detail = std::move(why)}; }
+CheckResult unknown(std::string why) { return {.d_status = CheckResult::Status::unknown, .d_detail = std::move(why)}; }
 
-CheckResult parse_output(const std::string &output, const std::string &file_name)
+CheckResult parse_output(const std::string &output, const std::string &fileName)
 {
   const auto lines = split_lines(output);
   const auto count = find_line(lines, "Number of complete executions explored: ");
-  const int executions = count ? to_int(count->rest) : 0;
+  const int executions = count ? to_int(count->d_rest) : 0;
 
   if (output.contains("No errors were detected."))
   {
@@ -224,7 +224,7 @@ CheckResult parse_output(const std::string &output, const std::string &file_name
     {
       return unknown("Every execution got stuck before the end, so nothing was checked.");
     }
-    return {.status = CheckResult::Status::pass, .executions = executions};
+    return {.d_status = CheckResult::Status::pass, .d_executions = executions};
   }
 
   const auto error = find_line(lines, "Error: ");
@@ -247,24 +247,24 @@ CheckResult parse_output(const std::string &output, const std::string &file_name
     return unknown(why);
   }
 
-  CheckResult result{.status = CheckResult::Status::fail, .executions = executions};
-  Failure &failure = result.failure;
-  failure.error = error->rest;
-  while (failure.error.ends_with('!'))
+  CheckResult result{.d_status = CheckResult::Status::fail, .d_executions = executions};
+  Failure &failure = result.d_failure;
+  failure.d_error = error->d_rest;
+  while (failure.d_error.ends_with('!'))
   {
-    failure.error.pop_back();
+    failure.d_error.pop_back();
   }
-  if (const auto a = find_line(lines, "Assertion violation: ", error->index))
+  if (const auto a = find_line(lines, "Assertion violation: ", error->d_index))
   {
-    failure.assertion = a->rest;
+    failure.d_assertion = a->d_rest;
   }
-  const auto body = std::span(lines).subspan(error->index + 1);
+  const auto body = std::span(lines).subspan(error->d_index + 1);
   const auto first = std::ranges::find_if_not(body, &std::string::empty);
   if (first != body.end())
   {
-    failure.culprits = parse_event_ids(*first);
+    failure.d_culprits = parse_event_ids(*first);
   }
-  failure.threads = parse_graph(body, file_name);
+  failure.d_threads = parse_graph(body, fileName);
   return result;
 }
 
@@ -272,11 +272,11 @@ CheckResult parse_output(const std::string &output, const std::string &file_name
 
 const Event *Failure::find(EventId id) const
 {
-  for (const Thread &t : threads)
+  for (const Thread &t : d_threads)
   {
-    for (const Event &e : t.events)
+    for (const Event &e : t.d_events)
     {
-      if (e.id == id)
+      if (e.d_id == id)
       {
         return &e;
       }
@@ -296,14 +296,14 @@ std::string_view mode_name(std::string_view abbreviation)
 
 std::vector<std::string> include_dirs() { return {shim_dir(), env_or("GENMC_INCLUDE", MOCHECK_GENMC_INCLUDE)}; }
 
-CheckResult run_genmc(std::string_view text, const std::string &original_name, const std::vector<std::string> &flags,
+CheckResult run_genmc(std::string_view text, const std::string &originalName, const std::vector<std::string> &flags,
                       const Options &options, Model model)
 {
   // GenMC opens this path itself and also passes it to a shell, so quoting it
   // is not an option.
-  const std::string file_name = shell_safe_name(original_name);
+  const std::string fileName = shell_safe_name(originalName);
   const TempDir dir;
-  const fs::path file = dir.path() / file_name;
+  const fs::path file = dir.path() / fileName;
   std::ofstream(file, std::ios::binary) << text;
 
   const std::string genmc = env_or("GENMC", MOCHECK_GENMC);
@@ -311,9 +311,9 @@ CheckResult run_genmc(std::string_view text, const std::string &original_name, c
   // and the model detector would switch away from the model asked for.
   std::vector<std::string> argv{genmc, model == Model::rc11 ? "--rc11" : "--imm", "--disable-estimation",
                                 "--disable-ipr", "--disable-mm-detector"};
-  if (options.unroll > 0)
+  if (options.d_unroll > 0)
   {
-    argv.push_back(std::format("--unroll={}", options.unroll));
+    argv.push_back(std::format("--unroll={}", options.d_unroll));
   }
   argv.push_back("--");
   // GenMC passes the flags through a shell, so each one has to be quoted.
@@ -324,19 +324,19 @@ CheckResult run_genmc(std::string_view text, const std::string &original_name, c
   argv.push_back(shell_quote("-I" + shim_dir()));
   argv.push_back(file.string());
 
-  const auto run = run_process(argv, std::chrono::seconds(options.timeout_seconds));
-  switch (run.end)
+  const auto run = run_process(argv, std::chrono::seconds(options.d_timeoutSeconds));
+  switch (run.d_end)
   {
   case ProcessResult::End::not_started:
-    return unknown(std::format("Could not start {}: {}", genmc, std::strerror(run.code)));
+    return unknown(std::format("Could not start {}: {}", genmc, std::strerror(run.d_code)));
   case ProcessResult::End::timed_out:
     return unknown(std::format("GenMC did not finish in {} s. If a loop has side effects, "
                                "try --unroll=N.",
-                               options.timeout_seconds));
+                               options.d_timeoutSeconds));
   case ProcessResult::End::signalled: return unknown("GenMC crashed on this program.");
   case ProcessResult::End::exited: break;
   }
-  return parse_output(run.output, file_name);
+  return parse_output(run.d_output, fileName);
 }
 
 } // namespace mocheck

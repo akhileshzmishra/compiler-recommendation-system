@@ -5,7 +5,7 @@
 namespace cmf {
 
 struct ConstMapFoldPass : llvm::PassInfoMixin<ConstMapFoldPass> {
-  llvm::PreservedAnalyses run(llvm::Module &M, llvm::ModuleAnalysisManager &);
+  llvm::PreservedAnalyses run(llvm::Module &m, llvm::ModuleAnalysisManager &);
 
   static bool isRequired() { return true; }
 };

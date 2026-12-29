@@ -4,14 +4,14 @@
 
 namespace airec {
 
-std::optional<std::string> PluginUtil::getEnvironment(llvm::StringRef Name) { return llvm::sys::Process::GetEnv(Name); }
+std::optional<std::string> PluginUtil::getEnvironment(llvm::StringRef name) { return llvm::sys::Process::GetEnv(name); }
 
-void PluginUtil::report(llvm::StringRef Phase, const llvm::Twine &Message)
+void PluginUtil::report(llvm::StringRef phase, const llvm::Twine &message)
 {
-  static const bool IsEnabled = getEnvironment("AIREC_REPORT").has_value();
-  if (IsEnabled)
+  static const bool isEnabled = getEnvironment("AIREC_REPORT").has_value();
+  if (isEnabled)
   {
-    llvm::errs() << Phase << ": " << Message << "\n";
+    llvm::errs() << phase << ": " << message << "\n";
   }
 }
 

@@ -5,131 +5,132 @@
 #include <two-phase-opt/tests/compare.h>
 
 struct Job {
-  std::string Kind;
-  size_t Index;
-  std::string Name, Level;
+  std::string d_kind;
+  size_t d_index;
+  std::string d_name, d_level;
 };
 
 struct Verdict {
-  std::string Error, Reason;
+  std::string d_error, d_reason;
 };
 
 // The last thing the plugin said, without its prefix.
-static std::string lastReason(const std::string &Log)
+static std::string lastReason(const std::string &log)
 {
-  std::string Last;
-  std::istringstream In(Log);
-  for (std::string L; std::getline(In, L);)
+  std::string last;
+  std::istringstream in(log);
+  for (std::string l; std::getline(in, l);)
   {
-    if (L.starts_with("recommend: ") || L.starts_with("apply: "))
+    if (l.starts_with("recommend: ") || l.starts_with("apply: "))
     {
-      Last = L.substr(L.find(": ") + 2);
-      if (Last.starts_with("rejected "))
+      last = l.substr(l.find(": ") + 2);
+      if (last.starts_with("rejected "))
       {
-        Last = Last.substr(9);
+        last = last.substr(9);
       }
     }
   }
-  return Last;
+  return last;
 }
 
-static Verdict check(const Job &J)
+static Verdict check(const Job &j)
 {
-  TempDir D;
-  fs::path Source = D / "t.cpp";
-  Env E;
-  int Expected = 0;
-  if (J.Kind == "safe")
+  TempDir d;
+  fs::path source = d / "t.cpp";
+  Env e;
+  int expected = 0;
+  if (j.d_kind == "safe")
   {
-    Expected = SafeCases[J.Index].Applied;
-    Source = Cases / (J.Name + ".cpp");
-    fs::path A = Cases / (J.Name + ".airec");
-    if (fs::exists(A))
+    expected = safeCases[j.d_index].d_applied;
+    source = cases / (j.d_name + ".cpp");
+    fs::path a = cases / (j.d_name + ".airec");
+    if (fs::exists(a))
     {
-      E = {{"AIREC_RECS", (A / "recs.json").string()}, {"AIREC_REWRITE_DIR", A.string()}};
+      e = {{"AIREC_RECS", (a / "recs.json").string()}, {"AIREC_REWRITE_DIR", a.string()}};
     }
     else
     {
-      E = {{"AIREC_TRY_ALL", "1"}};
+      e = {{"AIREC_TRY_ALL", "1"}};
     }
   }
-  else if (J.Kind == "freeze")
+  else if (j.d_kind == "freeze")
   {
-    writeFile(Source, std::string(Includes) + FreezeCases[J.Index].Program);
-    E = {{"AIREC_TRY_ALL", "1"}};
+    writeFile(source, std::string(includes) + freezeCases[j.d_index].d_program);
+    e = {{"AIREC_TRY_ALL", "1"}};
   }
   else
   {
-    const AdviceCase &C = AdviceCases[J.Index];
-    writeFile(Source, std::format("{}{}\nint main(){{{}}}\n", Includes, C.Function, C.Main));
-    quiet(withPlugin(BinDir, {"-std=c++23", "-fsyntax-only", Source.string()}),
-          {{"AIREC_REQUESTS", (D / "requests").string()}});
-    json Rec;
-    for (json &R : readJsonLines(D / "requests"))
+    const AdviceCase &c = adviceCases[j.d_index];
+    writeFile(source, std::format("{}{}\nint main(){{{}}}\n", includes, c.d_function, c.d_main));
+    quiet(withPlugin(binDir, {"-std=c++23", "-fsyntax-only", source.string()}),
+          {{"AIREC_REQUESTS", (d / "requests").string()}});
+    json rec;
+    for (json &r : readJsonLines(d / "requests"))
     {
-      if (R["name"] == "f")
+      if (r["name"] == "f")
       {
-        Rec = {{"symbol", R["symbol"]}, {"source_hash", R["source_hash"]}};
+        rec = {{"symbol", r["symbol"]}, {"source_hash", r["source_hash"]}};
         break;
       }
     }
-    if (Rec.is_null())
+    if (rec.is_null())
     {
       return {"the recommend phase did not describe the function", ""};
     }
-    Rec.update(json::parse(C.Advice));
-    writeFile(D / "recs.json", json::array({Rec}).dump());
-    if (C.IR)
+    rec.update(json::parse(c.d_advice));
+    writeFile(d / "recs.json", json::array({rec}).dump());
+    if (c.d_ir)
     {
-      writeFile(D / (Rec["symbol"].get<std::string>() + ".ll"), C.IR);
+      writeFile(d / (rec["symbol"].get<std::string>() + ".ll"), c.d_ir);
     }
-    E = {{"AIREC_RECS", (D / "recs.json").string()}, {"AIREC_REWRITE_DIR", D.Path.string()}};
+    e = {{"AIREC_RECS", (d / "recs.json").string()}, {"AIREC_REWRITE_DIR", d.d_path.string()}};
   }
-  Comparison R = both(Source, D, E, J.Level);
-  if (R.Error.empty() && R.applied() != Expected)
+  Comparison r = both(source, d, e, j.d_level);
+  if (r.d_error.empty() && r.applied() != expected)
   {
-    R.Error = J.Kind == "safe" ? std::format("applied {}, expected {}\n{}", R.applied(), Expected, R.Log)
-                               : "ACCEPTED: " + R.Log;
+    r.d_error = j.d_kind == "safe" ? std::format("applied {}, expected {}\n{}", r.applied(), expected, r.d_log)
+                                   : "ACCEPTED: " + r.d_log;
   }
-  return {R.Error, lastReason(R.Log)};
+  return {r.d_error, lastReason(r.d_log)};
 }
 
-int main(int Argc, char **Argv)
+int main(int argc, char **argv)
 {
-  BinDir = selfDir(Argv[0]);
-  bool Verbose = Argc > 1 && std::string_view(Argv[1]) == "-v";
-  std::vector<Job> Jobs;
-  for (const char *Level : {"-O1", "-O2", "-O3"})
+  binDir = selfDir(argv[0]);
+  bool verbose = argc > 1 && std::string_view(argv[1]) == "-v";
+  std::vector<Job> jobs;
+  for (const char *level : {"-O1", "-O2", "-O3"})
   {
-    auto Add = [&](const char *Kind, auto &Table) {
-      for (size_t I = 0; I < std::size(Table); I++)
+    auto add = [&](const char *kind, auto &table) {
+      for (size_t i = 0; i < std::size(table); i++)
       {
-        Jobs.push_back({Kind, I, Table[I].Name, Level});
+        jobs.push_back({kind, i, table[i].d_name, level});
       }
     };
-    Add("safe", SafeCases);
-    Add("freeze", FreezeCases);
-    Add("advice", AdviceCases);
+    add("safe", safeCases);
+    add("freeze", freezeCases);
+    add("advice", adviceCases);
   }
-  auto Verdicts = parallel(Jobs.size(), [&](size_t I) {
-    return airec::safeExecute([&] { return check(Jobs[I]); },
-                              [](const std::exception &E) { return Verdict{E.what(), ""}; });
+  auto verdicts = parallel(jobs.size(), [&](size_t i) {
+    return airec::safeExecute([&] { return check(jobs[i]); },
+                              [](const std::exception &e) { return Verdict{e.what(), ""}; });
   });
-  size_t Bad = 0;
-  for (size_t I = 0; I < Jobs.size(); I++)
+  size_t bad = 0;
+  for (size_t i = 0; i < jobs.size(); i++)
   {
-    const Job &J = Jobs[I];
-    const Verdict &V = Verdicts[I];
-    if (!V.Error.empty())
+    const Job &j = jobs[i];
+    const Verdict &v = verdicts[i];
+    if (!v.d_error.empty())
     {
-      Bad++;
-      printf("FAIL %s/%s %s: %s\n", J.Kind.c_str(), J.Name.c_str(), J.Level.c_str(), V.Error.c_str());
+      bad++;
+      printf("FAIL %s/%s %s: %s\n", j.d_kind.c_str(), j.d_name.c_str(), j.d_level.c_str(), v.d_error.c_str());
     }
-    else if (Verbose && J.Level == "-O2" && J.Kind != "safe")
+    else if (verbose && j.d_level == "-O2" && j.d_kind != "safe")
     {
-      printf("ok   %s/%s: %s\n", J.Kind.c_str(), J.Name.c_str(), V.Reason.empty() ? "left alone" : V.Reason.c_str());
+      printf("ok   %s/%s: %s\n", j.d_kind.c_str(), j.d_name.c_str(),
+             v.d_reason.empty() ? "left alone" : v.d_reason.c_str());
     }
   }
-  printf("%zu of %zu passed\n", Jobs.size() - Bad, Jobs.size());
-  return Bad > 0;
+  printf("%zu of %zu passed\n", jobs.size() - bad, jobs.size());
+  return bad > 0;
 }

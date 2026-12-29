@@ -10,11 +10,11 @@ namespace airec {
 
 class FreezePass : public llvm::PassInfoMixin<FreezePass> {
 public:
-  explicit FreezePass(std::shared_ptr<ApplyState> State) : d_state(std::move(State)) {}
+  explicit FreezePass(std::shared_ptr<ApplyState> state) : d_state(std::move(state)) {}
 
   static bool isRequired() { return true; }
 
-  llvm::PreservedAnalyses run(llvm::Module &Module, llvm::ModuleAnalysisManager &Analyses);
+  llvm::PreservedAnalyses run(llvm::Module &module, llvm::ModuleAnalysisManager &analyses);
 
 private:
   std::shared_ptr<ApplyState> d_state{};

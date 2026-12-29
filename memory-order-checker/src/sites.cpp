@@ -25,13 +25,13 @@
 namespace mocheck {
 namespace {
 
-constexpr std::string_view order_prefix = "memory_order_";
-constexpr std::array<std::string_view, 6> order_names{"relaxed", "consume", "acquire", "release", "acq_rel", "seq_cst"};
+constexpr std::string_view orderPrefix = "memory_order_";
+constexpr std::array<std::string_view, 6> orderNames{"relaxed", "consume", "acquire", "release", "acq_rel", "seq_cst"};
 
 /// What an order guarantees, as a set of bits.
 unsigned guarantees(Order order)
 {
-  constexpr unsigned acquire = 1, release = 2, total_order = 4;
+  constexpr unsigned acquire = 1, release = 2, totalOrder = 4;
   switch (order)
   {
   case Order::relaxed: return 0;
@@ -39,7 +39,7 @@ unsigned guarantees(Order order)
   case Order::acquire: return acquire;
   case Order::release: return release;
   case Order::acq_rel: return acquire | release;
-  case Order::seq_cst: return acquire | release | total_order;
+  case Order::seq_cst: return acquire | release | totalOrder;
   }
   std::unreachable();
 }
@@ -62,8 +62,8 @@ bool is_word(char c) { return std::isalnum(static_cast<unsigned char>(c)) || c =
 bool is_space(char c) { return std::isspace(static_cast<unsigned char>(c)); }
 
 struct Call {
-  std::string name;
-  int argument = 0;
+  std::string d_name;
+  int d_argument = 0;
 };
 
 /// The call whose argument list holds `pos`. This reads the text rather than the
@@ -114,8 +114,8 @@ Call enclosing_call(std::string_view src, std::size_t pos)
 
 OpKind op_kind(const Call &call)
 {
-  std::string_view base = call.name;
-  int argument = call.argument;
+  std::string_view base = call.d_name;
+  int argument = call.d_argument;
   if (base == "atomic_thread_fence")
   {
     return OpKind::read_modify_write;
@@ -167,17 +167,17 @@ std::string line_text(const std::string &src, std::size_t offset)
 } // namespace
 
 OrderVisitor::OrderVisitor(const clang::SourceManager &sources, std::set<std::size_t> &offsets)
-    : sources_(sources), offsets_(offsets)
+    : d_sources(sources), d_offsets(offsets)
 {
 }
 
 bool OrderVisitor::VisitDeclRefExpr(clang::DeclRefExpr *ref)
 {
   const clang::IdentifierInfo *id = ref->getDecl()->getIdentifier();
-  const auto loc = sources_.getSpellingLoc(ref->getLocation());
-  if (id && id->getName().starts_with(order_prefix) && sources_.isWrittenInMainFile(loc))
+  const auto loc = d_sources.getSpellingLoc(ref->getLocation());
+  if (id && id->getName().starts_with(orderPrefix) && d_sources.isWrittenInMainFile(loc))
   {
-    offsets_.insert(sources_.getFileOffset(loc));
+    d_offsets.insert(d_sources.getFileOffset(loc));
   }
   return true;
 }
@@ -185,42 +185,42 @@ bool OrderVisitor::VisitDeclRefExpr(clang::DeclRefExpr *ref)
 void OrderConsumer::HandleTranslationUnit(clang::ASTContext &context)
 {
   const auto &sources = context.getSourceManager();
-  text_ = sources.getBufferData(sources.getMainFileID()).str();
-  OrderVisitor(sources, offsets_).TraverseDecl(context.getTranslationUnitDecl());
+  d_text = sources.getBufferData(sources.getMainFileID()).str();
+  OrderVisitor(sources, d_offsets).TraverseDecl(context.getTranslationUnitDecl());
 }
 
 FindOrders::FindOrders(std::set<std::size_t> &offsets, std::string &text, llvm::raw_ostream &messages)
-    : offsets_(offsets), text_(text), messages_(messages)
+    : d_offsets(offsets), d_text(text), d_messages(messages)
 {
 }
 
 std::unique_ptr<clang::ASTConsumer> FindOrders::Action::CreateASTConsumer(clang::CompilerInstance &, llvm::StringRef)
 {
-  return std::make_unique<OrderConsumer>(out.offsets_, out.text_);
+  return std::make_unique<OrderConsumer>(d_out.d_offsets, d_out.d_text);
 }
 
 bool FindOrders::Action::PrepareToExecuteAction(clang::CompilerInstance &compiler)
 {
-  compiler.setVerboseOutputStream(out.messages_);
+  compiler.setVerboseOutputStream(d_out.d_messages);
   return true;
 }
 
-std::string_view name(Order order) { return order_names[std::to_underlying(order)]; }
+std::string_view name(Order order) { return orderNames[std::to_underlying(order)]; }
 
 std::optional<Order> parse_order(std::string_view text)
 {
-  const auto it = std::ranges::find(order_names, text);
-  if (it == order_names.end())
+  const auto it = std::ranges::find(orderNames, text);
+  if (it == orderNames.end())
   {
     return std::nullopt;
   }
-  return static_cast<Order>(it - order_names.begin());
+  return static_cast<Order>(it - orderNames.begin());
 }
 
 std::vector<Order> Site::stronger() const
 {
-  const unsigned have = guarantees(order);
-  auto orders = accepted_orders(kind);
+  const unsigned have = guarantees(d_order);
+  auto orders = accepted_orders(d_kind);
   std::erase_if(orders, [&](Order o) { return guarantees(o) == have || (guarantees(o) & have) != have; });
   return orders;
 }
@@ -243,8 +243,8 @@ std::expected<Source, std::string> find_sites(const std::filesystem::path &path,
   std::string text, messages;
   {
     // ClangTool changes the working directory of the process while it runs.
-    static std::mutex one_at_a_time;
-    const std::scoped_lock lock(one_at_a_time);
+    static std::mutex oneAtATime;
+    const std::scoped_lock lock(oneAtATime);
     llvm::raw_string_ostream stream(messages);
     clang::TextDiagnosticPrinter printer(stream, new clang::DiagnosticOptions);
     const clang::tooling::FixedCompilationDatabase commands(".", args);
@@ -259,15 +259,15 @@ std::expected<Source, std::string> find_sites(const std::filesystem::path &path,
   }
 
   Source source{std::move(text), {}};
-  const std::string &src = source.text;
+  const std::string &src = source.d_text;
   for (const std::size_t offset : offsets)
   {
     const auto token = std::string_view(src).substr(offset);
-    if (!token.starts_with(order_prefix))
+    if (!token.starts_with(orderPrefix))
     {
       continue;
     }
-    const auto rest = token.substr(order_prefix.size());
+    const auto rest = token.substr(orderPrefix.size());
     const auto length = std::ranges::find_if_not(rest, is_word) - rest.begin();
     const auto order = parse_order(rest.substr(0, length));
     if (!order)
@@ -276,18 +276,19 @@ std::expected<Source, std::string> find_sites(const std::filesystem::path &path,
     }
     const Call call = enclosing_call(src, offset);
     const auto line = 1 + std::ranges::count(std::string_view(src).substr(0, offset), '\n');
-    source.sites.push_back({offset, *order, call.name, static_cast<int>(line), line_text(src, offset), op_kind(call)});
+    source.d_sites.push_back(
+        {offset, *order, call.d_name, static_cast<int>(line), line_text(src, offset), op_kind(call)});
   }
   return source;
 }
 
 std::string rewrite(const Source &source, const Change &change)
 {
-  std::string text = source.text;
+  std::string text = source.d_text;
   for (const auto &[index, order] : change | std::views::reverse)
   {
-    const Site &site = source.sites[index];
-    text.replace(site.offset + order_prefix.size(), name(site.order).size(), name(order));
+    const Site &site = source.d_sites[index];
+    text.replace(site.d_offset + orderPrefix.size(), name(site.d_order).size(), name(order));
   }
   return text;
 }

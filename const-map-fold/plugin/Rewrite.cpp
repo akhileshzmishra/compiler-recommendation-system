@@ -22,24 +22,24 @@ using namespace llvm;
 
 namespace {
 
-constexpr unsigned HeaderOff = 8; // _M_header inside std::map
-constexpr unsigned NodesOff = 48; // nodes follow the std::map object
+constexpr unsigned headerOff = 8; // _M_header inside std::map
+constexpr unsigned nodesOff = 48; // nodes follow the std::map object
 
 } // namespace
 
 namespace cmf {
 
-Rewriter::Rewriter(Module &M, const MapInfo &Info)
-    : M(M), C(M.getContext()), Info(Info), I8(Type::getInt8Ty(C)), I32(Type::getInt32Ty(C)), I64(Type::getInt64Ty(C)),
-      Ptr(PointerType::getUnqual(C))
+Rewriter::Rewriter(Module &m, const MapInfo &info)
+    : d_m(m), d_c(m.getContext()), d_info(info), d_i8(Type::getInt8Ty(d_c)), d_i32(Type::getInt32Ty(d_c)),
+      d_i64(Type::getInt64Ty(d_c)), d_ptr(PointerType::getUnqual(d_c))
 {
 }
 
 bool Rewriter::run()
 {
-  Old = M.getNamedGlobal(Info.Name);
-  if (!Old || !Old->hasInitializer() || M.getDataLayout().getTypeAllocSize(Old->getValueType()) != 48 ||
-      !(Old->hasLocalLinkage() || Old->hasExternalLinkage()))
+  d_old = d_m.getNamedGlobal(d_info.d_name);
+  if (!d_old || !d_old->hasInitializer() || d_m.getDataLayout().getTypeAllocSize(d_old->getValueType()) != 48 ||
+      !(d_old->hasLocalLinkage() || d_old->hasExternalLinkage()))
   {
     return note("left alone: variable not found in the generated code");
   }
@@ -48,587 +48,589 @@ bool Rewriter::run()
     return note("left alone: construction code not recognised");
   }
   buildData();
-  unsigned N = redirectCalls();
-  return note("constant data for " + std::to_string(Info.Elems.size()) + " elements, " + std::to_string(N) +
+  unsigned n = redirectCalls();
+  return note("constant data for " + std::to_string(d_info.d_elems.size()) + " elements, " + std::to_string(n) +
               " lookups rewritten");
 }
 
-bool Rewriter::note(const std::string &S)
+bool Rewriter::note(const std::string &s)
 {
-  if (cmf::Report)
+  if (cmf::report)
   {
-    errs() << "const-map-fold: " << Info.Name << ": " << S << "\n";
+    errs() << "const-map-fold: " << d_info.d_name << ": " << s << "\n";
   }
   return true;
 }
 
 bool Rewriter::removeConstruction()
 {
-  Function *Ctor = nullptr;
-  for (User *U : Old->users())
+  Function *ctor = nullptr;
+  for (User *u : d_old->users())
   {
-    if (auto *CB = dyn_cast<CallBase>(U))
+    if (auto *cb = dyn_cast<CallBase>(u))
     {
-      if (Function *F = CB->getCalledFunction(); F && CB->arg_size() && CB->getArgOperand(0) == Old &&
-                                                 F->getName().starts_with("_ZNSt3map") &&
-                                                 (F->getName().contains("EEC2E") || F->getName().contains("EEC1E")))
+      if (Function *f = cb->getCalledFunction(); f && cb->arg_size() && cb->getArgOperand(0) == d_old &&
+                                                 f->getName().starts_with("_ZNSt3map") &&
+                                                 (f->getName().contains("EEC2E") || f->getName().contains("EEC1E")))
       {
-        if (Ctor)
+        if (ctor)
         {
           return false;
         }
-        Ctor = CB->getFunction();
+        ctor = cb->getFunction();
       }
     }
   }
-  if (!Ctor)
+  if (!ctor)
   {
     return false;
   }
-  if (!Info.StaticLocal)
+  if (!d_info.d_staticLocal)
   {
-    if (!Ctor->getName().starts_with("__cxx_global_var_init"))
+    if (!ctor->getName().starts_with("__cxx_global_var_init"))
     {
       return false;
     }
-    GlobalValue::LinkageTypes L = Ctor->getLinkage();
-    Ctor->deleteBody();
-    Ctor->setLinkage(L);
-    Ctor->setPersonalityFn(nullptr);
-    ReturnInst::Create(C, BasicBlock::Create(C, "", Ctor));
+    GlobalValue::LinkageTypes l = ctor->getLinkage();
+    ctor->deleteBody();
+    ctor->setLinkage(l);
+    ctor->setPersonalityFn(nullptr);
+    ReturnInst::Create(d_c, BasicBlock::Create(d_c, "", ctor));
     return true;
   }
   // Function-local static: pretend the guard always says "done".
-  GlobalVariable *Guard = M.getNamedGlobal("_ZGV" + Info.Name.substr(2));
-  if (!Guard)
+  GlobalVariable *guard = d_m.getNamedGlobal("_ZGV" + d_info.d_name.substr(2));
+  if (!guard)
   {
     return false;
   }
-  SmallVector<LoadInst *, 2> Loads;
-  for (User *U : Guard->users())
+  SmallVector<LoadInst *, 2> loads;
+  for (User *u : guard->users())
   {
-    if (auto *L = dyn_cast<LoadInst>(U); L && L->getFunction() == Ctor)
+    if (auto *l = dyn_cast<LoadInst>(u); l && l->getFunction() == ctor)
     {
-      Loads.push_back(L);
+      loads.push_back(l);
     }
   }
-  if (Loads.empty())
+  if (loads.empty())
   {
     return false;
   }
-  for (LoadInst *L : Loads)
+  for (LoadInst *l : loads)
   {
-    L->replaceAllUsesWith(ConstantInt::get(L->getType(), 1));
-    L->eraseFromParent();
+    l->replaceAllUsesWith(ConstantInt::get(l->getType(), 1));
+    l->eraseFromParent();
   }
   return true;
 }
 
-Constant *Rewriter::at(GlobalVariable *G, uint64_t Off)
+Constant *Rewriter::at(GlobalVariable *g, uint64_t off)
 {
-  return ConstantExpr::getInBoundsGetElementPtr(I8, G, ConstantInt::get(I64, Off));
+  return ConstantExpr::getInBoundsGetElementPtr(d_i8, g, ConstantInt::get(d_i64, off));
 }
 
-Constant *Rewriter::header() { return at(Map, HeaderOff); }
+Constant *Rewriter::header() { return at(d_map, headerOff); }
 
-Constant *Rewriter::node(int I)
+Constant *Rewriter::node(int i)
 {
-  return I < 0 ? static_cast<Constant *>(ConstantPointerNull::get(Ptr))
-               : at(Map, NodesOff + uint64_t(I) * Info.NodeSize);
+  return i < 0 ? static_cast<Constant *>(ConstantPointerNull::get(d_ptr))
+               : at(d_map, nodesOff + uint64_t(i) * d_info.d_nodeSize);
 }
 
-Constant *Rewriter::bytes(StringRef S)
+Constant *Rewriter::bytes(StringRef s)
 {
-  auto *Init = ConstantDataArray::getString(C, S, /*AddNull=*/true);
-  auto *G = new GlobalVariable(M, Init->getType(), true, GlobalValue::PrivateLinkage, Init, "cmf.str");
-  G->setUnnamedAddr(GlobalValue::UnnamedAddr::Global);
-  G->setAlignment(Align(1));
-  return G;
+  auto *init = ConstantDataArray::getString(d_c, s, /*AddNull=*/true);
+  auto *g = new GlobalVariable(d_m, init->getType(), true, GlobalValue::PrivateLinkage, init, "cmf.str");
+  g->setUnnamedAddr(GlobalValue::UnnamedAddr::Global);
+  g->setAlignment(Align(1));
+  return g;
 }
 
-void Rewriter::emit(const Component &V, uint64_t Off, SmallVectorImpl<Constant *> &Out)
+void Rewriter::emit(const Component &v, uint64_t off, SmallVectorImpl<Constant *> &out)
 {
-  switch (V.K)
+  switch (v.d_k)
   {
-  case Kind::Int: Out.push_back(ConstantInt::get(IntegerType::get(C, V.Bits), V.Int)); break;
-  case Kind::Float: Out.push_back(ConstantFP::get(C, APFloat(APFloat::IEEEsingle(), APInt(32, V.Int)))); break;
-  case Kind::Double: Out.push_back(ConstantFP::get(C, APFloat(APFloat::IEEEdouble(), APInt(64, V.Int)))); break;
-  case Kind::NullPtr: Out.push_back(ConstantPointerNull::get(Ptr)); break;
-  case Kind::CStr: // Str holds the literal without its final NUL
-    Out.push_back(bytes(V.Str));
+  case Kind::Int: out.push_back(ConstantInt::get(IntegerType::get(d_c, v.d_bits), v.d_int)); break;
+  case Kind::Float: out.push_back(ConstantFP::get(d_c, APFloat(APFloat::IEEEsingle(), APInt(32, v.d_int)))); break;
+  case Kind::Double: out.push_back(ConstantFP::get(d_c, APFloat(APFloat::IEEEdouble(), APInt(64, v.d_int)))); break;
+  case Kind::NullPtr: out.push_back(ConstantPointerNull::get(d_ptr)); break;
+  case Kind::CStr: // d_str holds the literal without its final NUL
+    out.push_back(bytes(v.d_str));
     break;
   case Kind::StdString: {
-    size_t Len = V.Str.size();
-    if (Len <= 15)
+    size_t len = v.d_str.size();
+    if (len <= 15)
     {
-      std::string Buf = V.Str;
-      Buf.resize(16, '\0');
-      Out.push_back(at(Map, Off + 16));
-      Out.push_back(ConstantInt::get(I64, Len));
-      Out.push_back(ConstantDataArray::getString(C, Buf, false));
+      std::string buf = v.d_str;
+      buf.resize(16, '\0');
+      out.push_back(at(d_map, off + 16));
+      out.push_back(ConstantInt::get(d_i64, len));
+      out.push_back(ConstantDataArray::getString(d_c, buf, false));
     }
     else
     {
-      Out.push_back(bytes(V.Str));
-      Out.push_back(ConstantInt::get(I64, Len)); // size
-      Out.push_back(ConstantInt::get(I64, Len)); // capacity
-      Out.push_back(ConstantInt::get(I64, 0));
+      out.push_back(bytes(v.d_str));
+      out.push_back(ConstantInt::get(d_i64, len)); // size
+      out.push_back(ConstantInt::get(d_i64, len)); // capacity
+      out.push_back(ConstantInt::get(d_i64, 0));
     }
     break;
   }
   }
 }
 
-void Rewriter::pad(uint64_t &At, uint64_t To, SmallVectorImpl<Constant *> &Out)
+void Rewriter::pad(uint64_t &at, uint64_t to, SmallVectorImpl<Constant *> &out)
 {
-  if (To > At)
+  if (to > at)
   {
-    Out.push_back(Constant::getNullValue(ArrayType::get(I8, To - At)));
+    out.push_back(Constant::getNullValue(ArrayType::get(d_i8, to - at)));
   }
-  At = To;
+  at = to;
 }
 
-int Rewriter::link(std::vector<Links> &T, int Lo, int Hi, int Parent, unsigned Depth)
+int Rewriter::link(std::vector<Links> &t, int lo, int hi, int parent, unsigned depth)
 {
-  if (Lo >= Hi)
+  if (lo >= hi)
   {
     return -1;
   }
-  int Mid = Lo + (Hi - Lo) / 2;
-  T[Mid].Parent = Parent;
-  T[Mid].Depth = Depth;
-  T[Mid].Left = link(T, Lo, Mid, Mid, Depth + 1);
-  T[Mid].Right = link(T, Mid + 1, Hi, Mid, Depth + 1);
-  return Mid;
+  int mid = lo + (hi - lo) / 2;
+  t[mid].d_parent = parent;
+  t[mid].d_depth = depth;
+  t[mid].d_left = link(t, lo, mid, mid, depth + 1);
+  t[mid].d_right = link(t, mid + 1, hi, mid, depth + 1);
+  return mid;
 }
 
 void Rewriter::buildData()
 {
-  int N = Info.Elems.size();
-  Type *Pad4 = ArrayType::get(I8, 4);
+  int n = d_info.d_elems.size();
+  Type *pad4 = ArrayType::get(d_i8, 4);
   // Stand-in while the initialiser, which points into itself, is built.
-  auto *TmpTy = ArrayType::get(I8, NodesOff + uint64_t(N) * Info.NodeSize);
-  Map = new GlobalVariable(M, TmpTy, true, GlobalValue::InternalLinkage, Constant::getNullValue(TmpTy), "");
+  auto *tmpTy = ArrayType::get(d_i8, nodesOff + uint64_t(n) * d_info.d_nodeSize);
+  d_map = new GlobalVariable(d_m, tmpTy, true, GlobalValue::InternalLinkage, Constant::getNullValue(tmpTy), "");
 
-  std::vector<Links> T(N);
-  int Root = link(T, 0, N, -1, 0);
-  unsigned Deepest = 0;
-  for (const Links &L : T)
+  std::vector<Links> t(n);
+  int root = link(t, 0, n, -1, 0);
+  unsigned deepest = 0;
+  for (const Links &l : t)
   {
-    Deepest = std::max(Deepest, L.Depth);
+    deepest = std::max(deepest, l.d_depth);
   }
   // Red-black colouring: only an incomplete last level is red, so a copy of
   // the map can be modified safely.
-  bool LastFull = isPowerOf2_64(uint64_t(N) + 1);
+  bool lastFull = isPowerOf2_64(uint64_t(n) + 1);
 
   // comparator+pad, colour, pad, parent, leftmost, rightmost, count
-  SmallVector<Constant *> All = {ConstantStruct::getAnon(
-      C,
-      {ConstantInt::get(I64, 0), ConstantInt::get(I32, 0), Constant::getNullValue(Pad4), node(Root),
-       N ? node(0) : header(), N ? node(N - 1) : header(), ConstantInt::get(I64, N)},
+  SmallVector<Constant *> all = {ConstantStruct::getAnon(
+      d_c,
+      {ConstantInt::get(d_i64, 0), ConstantInt::get(d_i32, 0), Constant::getNullValue(pad4), node(root),
+       n ? node(0) : header(), n ? node(n - 1) : header(), ConstantInt::get(d_i64, n)},
       /*Packed=*/true)};
-  for (int I = 0; I < N; ++I)
+  for (int i = 0; i < n; ++i)
   {
-    const Links &L = T[I];
-    uint64_t Base = NodesOff + uint64_t(I) * Info.NodeSize;
-    bool Red = L.Depth == Deepest && !LastFull;
-    SmallVector<Constant *> F = {ConstantInt::get(I32, Red ? 0 : 1), Constant::getNullValue(Pad4),
-                                 L.Parent < 0 ? header() : node(L.Parent), node(L.Left), node(L.Right)};
-    uint64_t Pos = 32;
-    pad(Pos, Info.KeyOff, F);
-    emit(Info.Elems[I].first, Base + Pos, F);
-    Pos += Info.KeySize;
-    pad(Pos, Info.ValOff, F);
-    emit(Info.Elems[I].second, Base + Pos, F);
-    Pos += Info.ValSize;
-    pad(Pos, Info.NodeSize, F);
-    All.push_back(ConstantStruct::getAnon(C, F, /*Packed=*/true));
+    const Links &l = t[i];
+    uint64_t base = nodesOff + uint64_t(i) * d_info.d_nodeSize;
+    bool red = l.d_depth == deepest && !lastFull;
+    SmallVector<Constant *> f = {ConstantInt::get(d_i32, red ? 0 : 1), Constant::getNullValue(pad4),
+                                 l.d_parent < 0 ? header() : node(l.d_parent), node(l.d_left), node(l.d_right)};
+    uint64_t pos = 32;
+    pad(pos, d_info.d_keyOff, f);
+    emit(d_info.d_elems[i].first, base + pos, f);
+    pos += d_info.d_keySize;
+    pad(pos, d_info.d_valOff, f);
+    emit(d_info.d_elems[i].second, base + pos, f);
+    pos += d_info.d_valSize;
+    pad(pos, d_info.d_nodeSize, f);
+    all.push_back(ConstantStruct::getAnon(d_c, f, /*Packed=*/true));
   }
-  Constant *Init = ConstantStruct::getAnon(C, All, /*Packed=*/true);
-  auto *Real = new GlobalVariable(M, Init->getType(), /*isConstant=*/true, Old->getLinkage(), nullptr, "", Old);
-  Real->setInitializer(Init);
-  Real->setAlignment(Align(8));
-  Real->setDSOLocal(Old->isDSOLocal());
-  Real->setVisibility(Old->getVisibility());
-  Real->copyMetadata(Old, 0);
-  Map->replaceAllUsesWith(Real);
-  Map->eraseFromParent();
-  Map = Real;
-  Old->replaceAllUsesWith(Map);
-  Map->takeName(Old);
-  Old->eraseFromParent();
+  Constant *init = ConstantStruct::getAnon(d_c, all, /*Packed=*/true);
+  auto *real = new GlobalVariable(d_m, init->getType(), /*isConstant=*/true, d_old->getLinkage(), nullptr, "", d_old);
+  real->setInitializer(init);
+  real->setAlignment(Align(8));
+  real->setDSOLocal(d_old->isDSOLocal());
+  real->setVisibility(d_old->getVisibility());
+  real->copyMetadata(d_old, 0);
+  d_map->replaceAllUsesWith(real);
+  d_map->eraseFromParent();
+  d_map = real;
+  d_old->replaceAllUsesWith(d_map);
+  d_map->takeName(d_old);
+  d_old->eraseFromParent();
 }
 
 Function *Rewriter::index()
 {
-  if (Index)
+  if (d_index)
   {
-    return Index;
+    return d_index;
   }
-  SmallVector<Type *> Params;
+  SmallVector<Type *> params;
   if (stringKey())
   {
-    Params = {Ptr, I64};
+    params = {d_ptr, d_i64};
   }
   else
   {
-    Params = {IntegerType::get(C, Info.Elems[0].first.Bits)};
+    params = {IntegerType::get(d_c, d_info.d_elems[0].first.d_bits)};
   }
-  Index =
-      Function::Create(FunctionType::get(I64, Params, false), GlobalValue::InternalLinkage, Info.Name + ".index", M);
-  Index->addFnAttr(Attribute::AlwaysInline);
-  Index->addFnAttr(Attribute::NoUnwind);
-  auto *Entry = BasicBlock::Create(C, "", Index);
-  auto *Miss = BasicBlock::Create(C, "miss", Index);
-  ReturnInst::Create(C, ConstantInt::getSigned(I64, -1), Miss);
-  IRBuilder<> B(Entry);
+  d_index = Function::Create(FunctionType::get(d_i64, params, false), GlobalValue::InternalLinkage,
+                             d_info.d_name + ".index", d_m);
+  d_index->addFnAttr(Attribute::AlwaysInline);
+  d_index->addFnAttr(Attribute::NoUnwind);
+  auto *entry = BasicBlock::Create(d_c, "", d_index);
+  auto *miss = BasicBlock::Create(d_c, "miss", d_index);
+  ReturnInst::Create(d_c, ConstantInt::getSigned(d_i64, -1), miss);
+  IRBuilder<> b(entry);
   if (!stringKey())
   {
-    auto *Ty = cast<IntegerType>(Params[0]);
-    if (sparse() && hashLookup(B, Miss))
+    auto *ty = cast<IntegerType>(params[0]);
+    if (sparse() && hashLookup(b, miss))
     {
-      return Index;
+      return d_index;
     }
-    auto *S = B.CreateSwitch(Index->getArg(0), Miss, Info.Elems.size());
-    for (size_t I = 0; I < Info.Elems.size(); ++I)
+    auto *s = b.CreateSwitch(d_index->getArg(0), miss, d_info.d_elems.size());
+    for (size_t i = 0; i < d_info.d_elems.size(); ++i)
     {
-      S->addCase(ConstantInt::get(Ty, Info.Elems[I].first.Int), found(I));
+      s->addCase(ConstantInt::get(ty, d_info.d_elems[i].first.d_int), found(i));
     }
-    return Index;
+    return d_index;
   }
-  std::map<size_t, std::vector<size_t>> ByLen;
-  for (size_t I = 0; I < Info.Elems.size(); ++I)
+  std::map<size_t, std::vector<size_t>> byLen;
+  for (size_t i = 0; i < d_info.d_elems.size(); ++i)
   {
-    ByLen[Info.Elems[I].first.Str.size()].push_back(I);
+    byLen[d_info.d_elems[i].first.d_str.size()].push_back(i);
   }
-  auto *S = B.CreateSwitch(Index->getArg(1), Miss, ByLen.size());
-  for (auto &[Len, Ids] : ByLen)
+  auto *s = b.CreateSwitch(d_index->getArg(1), miss, byLen.size());
+  for (auto &[len, ids] : byLen)
   {
-    S->addCase(ConstantInt::get(cast<IntegerType>(I64), Len), matchBytes(Ids, Len, 0, Miss));
+    s->addCase(ConstantInt::get(cast<IntegerType>(d_i64), len), matchBytes(ids, len, 0, miss));
   }
-  return Index;
+  return d_index;
 }
 
 bool Rewriter::sparse() const
 {
-  size_t N = Info.Elems.size();
-  if (N < 6)
+  size_t n = d_info.d_elems.size();
+  if (n < 6)
   {
     return false;
   }
-  uint64_t Lo = UINT64_MAX, Hi = 0; // spread, allowing for signed keys
-  uint64_t SLo = UINT64_MAX, SHi = 0, Flip = 1ull << (Info.Elems[0].first.Bits - 1);
-  for (auto &E : Info.Elems)
+  uint64_t lo = UINT64_MAX, hi = 0; // spread, allowing for signed keys
+  uint64_t sLo = UINT64_MAX, sHi = 0, flip = 1ull << (d_info.d_elems[0].first.d_bits - 1);
+  for (auto &e : d_info.d_elems)
   {
-    Lo = std::min(Lo, E.first.Int);
-    Hi = std::max(Hi, E.first.Int);
-    SLo = std::min(SLo, E.first.Int ^ Flip);
-    SHi = std::max(SHi, E.first.Int ^ Flip);
+    lo = std::min(lo, e.first.d_int);
+    hi = std::max(hi, e.first.d_int);
+    sLo = std::min(sLo, e.first.d_int ^ flip);
+    sHi = std::max(sHi, e.first.d_int ^ flip);
   }
-  return std::min(Hi - Lo, SHi - SLo) / 2 > N;
+  return std::min(hi - lo, sHi - sLo) / 2 > n;
 }
 
-bool Rewriter::hashLookup(IRBuilder<> &B, BasicBlock *Miss)
+bool Rewriter::hashLookup(IRBuilder<> &b, BasicBlock *miss)
 {
-  constexpr uint64_t M1 = 0x9E3779B97F4A7C15ull, M2 = 0xC2B2AE3D27D4EB4Full;
-  size_t N = Info.Elems.size();
-  unsigned SlotBits = Log2_64_Ceil(N + N / 4), BucketBits = std::max(1u, Log2_64_Ceil(N) - 1);
-  std::vector<std::vector<uint32_t>> Buckets(size_t(1) << BucketBits);
-  for (size_t I = 0; I < N; ++I)
+  constexpr uint64_t m1 = 0x9E3779B97F4A7C15ull, m2 = 0xC2B2AE3D27D4EB4Full;
+  size_t n = d_info.d_elems.size();
+  unsigned slotBits = Log2_64_Ceil(n + n / 4), bucketBits = std::max(1u, Log2_64_Ceil(n) - 1);
+  std::vector<std::vector<uint32_t>> buckets(size_t(1) << bucketBits);
+  for (size_t i = 0; i < n; ++i)
   {
-    Buckets[Info.Elems[I].first.Int * M2 >> (64 - BucketBits)].push_back(I);
+    buckets[d_info.d_elems[i].first.d_int * m2 >> (64 - bucketBits)].push_back(i);
   }
-  std::vector<uint32_t> Order(Buckets.size());
-  for (size_t I = 0; I < Order.size(); ++I)
+  std::vector<uint32_t> order(buckets.size());
+  for (size_t i = 0; i < order.size(); ++i)
   {
-    Order[I] = I;
+    order[i] = i;
   }
-  std::stable_sort(Order.begin(), Order.end(),
-                   [&](uint32_t A, uint32_t C) { return Buckets[A].size() > Buckets[C].size(); });
-  std::vector<bool> Used(size_t(1) << SlotBits);
-  std::vector<uint32_t> Slots(Used.size(), 0); // unused slots name element 0
-  std::vector<uint16_t> Shift(Buckets.size(), 0);
-  for (uint32_t Bk : Order)
+  std::stable_sort(order.begin(), order.end(),
+                   [&](uint32_t a, uint32_t c) { return buckets[a].size() > buckets[c].size(); });
+  std::vector<bool> used(size_t(1) << slotBits);
+  std::vector<uint32_t> slots(used.size(), 0); // unused slots name element 0
+  std::vector<uint16_t> shift(buckets.size(), 0);
+  for (uint32_t bk : order)
   {
-    if (Buckets[Bk].empty())
+    if (buckets[bk].empty())
     {
       break;
     }
-    bool Placed = false;
-    for (uint32_t D = 0; D < 65536 && !Placed; ++D)
+    bool placed = false;
+    for (uint32_t d = 0; d < 65536 && !placed; ++d)
     {
-      SmallVector<uint64_t, 8> Try;
-      for (uint32_t I : Buckets[Bk])
+      SmallVector<uint64_t, 8> candidate;
+      for (uint32_t i : buckets[bk])
       {
-        uint64_t K = Info.Elems[I].first.Int;
-        uint64_t Slot = (K * M1 + D * (K * M2)) >> (64 - SlotBits);
-        if (Used[Slot] || is_contained(Try, Slot))
+        uint64_t k = d_info.d_elems[i].first.d_int;
+        uint64_t slot = (k * m1 + d * (k * m2)) >> (64 - slotBits);
+        if (used[slot] || is_contained(candidate, slot))
         {
           break;
         }
-        Try.push_back(Slot);
+        candidate.push_back(slot);
       }
-      if (Try.size() != Buckets[Bk].size())
+      if (candidate.size() != buckets[bk].size())
       {
         continue;
       }
-      for (size_t J = 0; J < Try.size(); ++J)
+      for (size_t j = 0; j < candidate.size(); ++j)
       {
-        Used[Try[J]] = true;
-        Slots[Try[J]] = Buckets[Bk][J];
+        used[candidate[j]] = true;
+        slots[candidate[j]] = buckets[bk][j];
       }
-      Shift[Bk] = D;
-      Placed = true;
+      shift[bk] = d;
+      placed = true;
     }
-    if (!Placed)
+    if (!placed)
     {
       return false; // fall back to the switch
     }
   }
-  auto Table = [&](Constant *Init, const char *Name) {
-    auto *G = new GlobalVariable(M, Init->getType(), true, GlobalValue::InternalLinkage, Init, Info.Name + Name);
-    G->setUnnamedAddr(GlobalValue::UnnamedAddr::Global);
-    return G;
+  auto table = [&](Constant *init, const char *name) {
+    auto *g = new GlobalVariable(d_m, init->getType(), true, GlobalValue::InternalLinkage, init, d_info.d_name + name);
+    g->setUnnamedAddr(GlobalValue::UnnamedAddr::Global);
+    return g;
   };
-  auto *ShiftG = Table(ConstantDataArray::get(C, Shift), ".shift");
-  auto *SlotG = Table(ConstantDataArray::get(C, Slots), ".slots");
-  Value *Key = Index->getArg(0);
-  Value *K = B.CreateZExt(Key, I64);
-  Value *H2 = B.CreateMul(K, ConstantInt::get(I64, M2));
-  Value *D =
-      B.CreateLoad(B.getInt16Ty(), B.CreateInBoundsGEP(B.getInt16Ty(), ShiftG, B.CreateLShr(H2, 64 - BucketBits)));
-  Value *H = B.CreateAdd(B.CreateMul(K, ConstantInt::get(I64, M1)), B.CreateMul(B.CreateZExt(D, I64), H2));
-  Value *Pos = B.CreateZExt(B.CreateLoad(I32, B.CreateInBoundsGEP(I32, SlotG, B.CreateLShr(H, 64 - SlotBits))), I64);
-  Value *Off = B.CreateNUWAdd(B.CreateNUWMul(Pos, ConstantInt::get(I64, Info.NodeSize)),
-                              ConstantInt::get(I64, NodesOff + Info.KeyOff));
-  Value *Found = B.CreateLoad(Key->getType(), B.CreateInBoundsGEP(I8, Map, Off));
-  auto *Hit = BasicBlock::Create(C, "hit", Index);
-  B.CreateCondBr(B.CreateICmpEQ(Found, Key), Hit, Miss);
-  ReturnInst::Create(C, Pos, Hit);
+  auto *shiftG = table(ConstantDataArray::get(d_c, shift), ".shift");
+  auto *slotG = table(ConstantDataArray::get(d_c, slots), ".slots");
+  Value *key = d_index->getArg(0);
+  Value *k = b.CreateZExt(key, d_i64);
+  Value *h2 = b.CreateMul(k, ConstantInt::get(d_i64, m2));
+  Value *d =
+      b.CreateLoad(b.getInt16Ty(), b.CreateInBoundsGEP(b.getInt16Ty(), shiftG, b.CreateLShr(h2, 64 - bucketBits)));
+  Value *h = b.CreateAdd(b.CreateMul(k, ConstantInt::get(d_i64, m1)), b.CreateMul(b.CreateZExt(d, d_i64), h2));
+  Value *pos =
+      b.CreateZExt(b.CreateLoad(d_i32, b.CreateInBoundsGEP(d_i32, slotG, b.CreateLShr(h, 64 - slotBits))), d_i64);
+  Value *off = b.CreateNUWAdd(b.CreateNUWMul(pos, ConstantInt::get(d_i64, d_info.d_nodeSize)),
+                              ConstantInt::get(d_i64, nodesOff + d_info.d_keyOff));
+  Value *found = b.CreateLoad(key->getType(), b.CreateInBoundsGEP(d_i8, d_map, off));
+  auto *hit = BasicBlock::Create(d_c, "hit", d_index);
+  b.CreateCondBr(b.CreateICmpEQ(found, key), hit, miss);
+  ReturnInst::Create(d_c, pos, hit);
   return true;
 }
 
-BasicBlock *Rewriter::found(size_t I)
+BasicBlock *Rewriter::found(size_t i)
 {
-  auto *BB = BasicBlock::Create(C, "", Index);
-  ReturnInst::Create(C, ConstantInt::get(I64, I), BB);
-  return BB;
+  auto *bb = BasicBlock::Create(d_c, "", d_index);
+  ReturnInst::Create(d_c, ConstantInt::get(d_i64, i), bb);
+  return bb;
 }
 
-BasicBlock *Rewriter::matchBytes(const std::vector<size_t> &Ids, size_t Len, size_t Off, BasicBlock *Miss)
+BasicBlock *Rewriter::matchBytes(const std::vector<size_t> &ids, size_t len, size_t off, BasicBlock *miss)
 {
-  if (Off >= Len)
+  if (off >= len)
   {
-    return found(Ids.front());
+    return found(ids.front());
   }
-  unsigned W = std::min<uint64_t>(8, bit_floor(uint64_t(Len)));
-  size_t P = std::min<size_t>(Off, Len - W);
-  std::map<uint64_t, std::vector<size_t>> Groups;
-  for (size_t I : Ids)
+  unsigned w = std::min<uint64_t>(8, bit_floor(uint64_t(len)));
+  size_t p = std::min<size_t>(off, len - w);
+  std::map<uint64_t, std::vector<size_t>> groups;
+  for (size_t i : ids)
   {
-    uint64_t V = 0;
-    for (unsigned J = 0; J < W; ++J)
+    uint64_t v = 0;
+    for (unsigned j = 0; j < w; ++j)
     {
-      V |= uint64_t(uint8_t(Info.Elems[I].first.Str[P + J])) << (8 * J);
+      v |= uint64_t(uint8_t(d_info.d_elems[i].first.d_str[p + j])) << (8 * j);
     }
-    Groups[V].push_back(I);
+    groups[v].push_back(i);
   }
-  auto *BB = BasicBlock::Create(C, "", Index);
-  IRBuilder<> B(BB);
-  auto *Ty = IntegerType::get(C, W * 8);
-  Value *Chunk = B.CreateAlignedLoad(Ty, B.CreateConstInBoundsGEP1_64(I8, Index->getArg(0), P), Align(1));
-  auto *S = B.CreateSwitch(Chunk, Miss, Groups.size());
-  for (auto &[V, G] : Groups)
+  auto *bb = BasicBlock::Create(d_c, "", d_index);
+  IRBuilder<> b(bb);
+  auto *ty = IntegerType::get(d_c, w * 8);
+  Value *chunk = b.CreateAlignedLoad(ty, b.CreateConstInBoundsGEP1_64(d_i8, d_index->getArg(0), p), Align(1));
+  auto *s = b.CreateSwitch(chunk, miss, groups.size());
+  for (auto &[v, g] : groups)
   {
-    S->addCase(ConstantInt::get(Ty, V), matchBytes(G, Len, P + W, Miss));
+    s->addCase(ConstantInt::get(ty, v), matchBytes(g, len, p + w, miss));
   }
-  return BB;
+  return bb;
 }
 
-Value *Rewriter::result(IRBuilder<> &B, Op O, Value *Pos, Type *RetTy)
+Value *Rewriter::result(IRBuilder<> &b, Op o, Value *pos, Type *retTy)
 {
-  if (O == Op::Count || O == Op::Contains)
+  if (o == Op::Count || o == Op::Contains)
   {
-    return ConstantInt::get(RetTy, 1);
+    return ConstantInt::get(retTy, 1);
   }
-  Value *Off = B.CreateNUWMul(Pos, ConstantInt::get(I64, Info.NodeSize));
-  Off = B.CreateNUWAdd(Off, ConstantInt::get(I64, NodesOff + (O == Op::At ? Info.ValOff : 0)));
-  return B.CreateGEP(I8, Map, Off, "", GEPNoWrapFlags::inBounds() | GEPNoWrapFlags::noUnsignedWrap());
+  Value *off = b.CreateNUWMul(pos, ConstantInt::get(d_i64, d_info.d_nodeSize));
+  off = b.CreateNUWAdd(off, ConstantInt::get(d_i64, nodesOff + (o == Op::At ? d_info.d_valOff : 0)));
+  return b.CreateGEP(d_i8, d_map, off, "", GEPNoWrapFlags::inBounds() | GEPNoWrapFlags::noUnsignedWrap());
 }
 
-Function *Rewriter::helper(Op O, Type *RetTy)
+Function *Rewriter::helper(Op o, Type *retTy)
 {
-  Function *&F = Helpers[O];
-  if (F)
+  Function *&f = d_helpers[o];
+  if (f)
   {
-    return F;
+    return f;
   }
-  static const char *Suffix[] = {".at", ".find", ".count", ".contains"};
-  bool Empty = Info.Elems.empty();
-  SmallVector<Type *> Params;
-  if (!Empty)
+  static const char *suffix[] = {".at", ".find", ".count", ".contains"};
+  bool empty = d_info.d_elems.empty();
+  SmallVector<Type *> params;
+  if (!empty)
   {
-    Params.assign(index()->getFunctionType()->param_begin(), index()->getFunctionType()->param_end());
+    params.assign(index()->getFunctionType()->param_begin(), index()->getFunctionType()->param_end());
   }
-  F = Function::Create(FunctionType::get(RetTy, Params, false), GlobalValue::InternalLinkage,
-                       Info.Name + Suffix[int(O)], M);
-  F->addFnAttr(Attribute::InlineHint);
-  auto *Entry = BasicBlock::Create(C, "", F);
-  auto *Miss = BasicBlock::Create(C, "miss", F);
-  IRBuilder<> B(Entry);
-  if (Empty)
+  f = Function::Create(FunctionType::get(retTy, params, false), GlobalValue::InternalLinkage,
+                       d_info.d_name + suffix[int(o)], d_m);
+  f->addFnAttr(Attribute::InlineHint);
+  auto *entry = BasicBlock::Create(d_c, "", f);
+  auto *miss = BasicBlock::Create(d_c, "miss", f);
+  IRBuilder<> b(entry);
+  if (empty)
   {
-    B.CreateBr(Miss);
+    b.CreateBr(miss);
   }
   else
   {
-    auto *Hit = BasicBlock::Create(C, "hit", F);
-    SmallVector<Value *> Args;
-    for (Argument &A : F->args())
+    auto *hit = BasicBlock::Create(d_c, "hit", f);
+    SmallVector<Value *> args;
+    for (Argument &a : f->args())
     {
-      Args.push_back(&A);
+      args.push_back(&a);
     }
-    Value *Pos = B.CreateCall(index(), Args);
-    B.CreateCondBr(B.CreateICmpSLT(Pos, ConstantInt::get(I64, 0)), Miss, Hit);
-    B.SetInsertPoint(Hit);
-    B.CreateRet(result(B, O, Pos, RetTy));
+    Value *pos = b.CreateCall(index(), args);
+    b.CreateCondBr(b.CreateICmpSLT(pos, ConstantInt::get(d_i64, 0)), miss, hit);
+    b.SetInsertPoint(hit);
+    b.CreateRet(result(b, o, pos, retTy));
   }
-  B.SetInsertPoint(Miss);
-  if (O == Op::At)
+  b.SetInsertPoint(miss);
+  if (o == Op::At)
   {
-    FunctionCallee Throw = M.getOrInsertFunction("_ZSt20__throw_out_of_rangePKc", Type::getVoidTy(C), Ptr);
-    B.CreateCall(Throw, {bytes("map::at")})->setDoesNotReturn();
-    B.CreateUnreachable();
+    FunctionCallee throwFunction =
+        d_m.getOrInsertFunction("_ZSt20__throw_out_of_rangePKc", Type::getVoidTy(d_c), d_ptr);
+    b.CreateCall(throwFunction, {bytes("map::at")})->setDoesNotReturn();
+    b.CreateUnreachable();
   }
-  else if (O == Op::Find)
+  else if (o == Op::Find)
   {
-    B.CreateRet(header());
+    b.CreateRet(header());
   }
   else
   {
-    B.CreateRet(ConstantInt::get(RetTy, 0));
+    b.CreateRet(ConstantInt::get(retTy, 0));
   }
-  return F;
+  return f;
 }
 
-std::optional<StringRef> Rewriter::literalKey(Value *Key, CallBase *Lookup)
+std::optional<StringRef> Rewriter::literalKey(Value *key, CallBase *lookup)
 {
-  auto *A = dyn_cast<AllocaInst>(Key);
-  if (!A)
+  auto *a = dyn_cast<AllocaInst>(key);
+  if (!a)
   {
     return std::nullopt;
   }
-  std::optional<StringRef> Lit;
-  for (User *U : A->users())
+  std::optional<StringRef> lit;
+  for (User *u : a->users())
   {
-    auto *CB = dyn_cast<CallBase>(U);
-    if (!CB)
+    auto *cb = dyn_cast<CallBase>(u);
+    if (!cb)
     {
       return std::nullopt;
     }
-    if (CB == Lookup || CB->isLifetimeStartOrEnd())
+    if (cb == lookup || cb->isLifetimeStartOrEnd())
     {
       continue;
     }
-    Function *F = CB->getCalledFunction();
-    if (!F || CB->getArgOperand(0) != A)
+    Function *f = cb->getCalledFunction();
+    if (!f || cb->getArgOperand(0) != a)
     {
       return std::nullopt;
     }
-    StringRef N = F->getName();
-    if (!N.consume_front("_ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE"))
+    StringRef n = f->getName();
+    if (!n.consume_front("_ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE"))
     {
       return std::nullopt;
     }
-    if (N == "D2Ev" || N == "D1Ev")
+    if (n == "D2Ev" || n == "D1Ev")
     {
       continue;
     }
-    if (Lit || !(N == "C2IS3_EEPKcRKS3_" || N == "C1IS3_EEPKcRKS3_" || N == "C2EPKcRKS3_" || N == "C1EPKcRKS3_"))
+    if (lit || !(n == "C2IS3_EEPKcRKS3_" || n == "C1IS3_EEPKcRKS3_" || n == "C2EPKcRKS3_" || n == "C1EPKcRKS3_"))
     {
       return std::nullopt;
     }
-    auto *G = dyn_cast<GlobalVariable>(CB->getArgOperand(1));
-    if (!G || !G->isConstant() || !G->hasDefinitiveInitializer())
+    auto *g = dyn_cast<GlobalVariable>(cb->getArgOperand(1));
+    if (!g || !g->isConstant() || !g->hasDefinitiveInitializer())
     {
       return std::nullopt;
     }
-    auto *D = dyn_cast<ConstantDataSequential>(G->getInitializer());
-    if (!D || !D->isCString())
+    auto *d = dyn_cast<ConstantDataSequential>(g->getInitializer());
+    if (!d || !d->isCString())
     {
       return std::nullopt;
     }
-    Lit = D->getAsCString();
+    lit = d->getAsCString();
   }
-  return Lit;
+  return lit;
 }
 
 unsigned Rewriter::redirectCalls()
 {
-  SmallVector<std::pair<CallBase *, Op>> Sites;
-  for (User *U : Map->users())
+  SmallVector<std::pair<CallBase *, Op>> sites;
+  for (User *u : d_map->users())
   {
-    if (auto *CB = dyn_cast<CallBase>(U))
+    if (auto *cb = dyn_cast<CallBase>(u))
     {
-      if (Function *F = CB->getCalledFunction())
+      if (Function *f = cb->getCalledFunction())
       {
-        if (auto It = Info.Methods.find(F->getName().str());
-            It != Info.Methods.end() && CB->arg_size() == 2 && CB->getArgOperand(0) == Map)
+        if (auto it = d_info.d_methods.find(f->getName().str());
+            it != d_info.d_methods.end() && cb->arg_size() == 2 && cb->getArgOperand(0) == d_map)
         {
-          Sites.push_back({CB, It->second});
+          sites.push_back({cb, it->second});
         }
       }
     }
   }
 
-  for (auto [CB, O] : Sites)
+  for (auto [cb, o] : sites)
   {
-    IRBuilder<> B(CB);
-    Value *Key = CB->getArgOperand(1);
-    Function *F = helper(O, CB->getType());
-    SmallVector<Value *> Args;
-    if (Info.Elems.empty())
+    IRBuilder<> b(cb);
+    Value *key = cb->getArgOperand(1);
+    Function *f = helper(o, cb->getType());
+    SmallVector<Value *> args;
+    if (d_info.d_elems.empty())
     {
     }
     else if (!stringKey())
     {
-      Args = {B.CreateLoad(F->getArg(0)->getType(), Key)};
+      args = {b.CreateLoad(f->getArg(0)->getType(), key)};
     }
-    else if (auto Lit = literalKey(Key, CB))
+    else if (auto lit = literalKey(key, cb))
     {
-      Args = {bytes(*Lit), ConstantInt::get(I64, Lit->size())};
+      args = {bytes(*lit), ConstantInt::get(d_i64, lit->size())};
     }
     else
     {
-      Args = {B.CreateLoad(Ptr, Key), B.CreateLoad(I64, B.CreateConstInBoundsGEP1_64(I8, Key, 8))};
+      args = {b.CreateLoad(d_ptr, key), b.CreateLoad(d_i64, b.CreateConstInBoundsGEP1_64(d_i8, key, 8))};
     }
-    CallBase *New;
-    if (auto *II = dyn_cast<InvokeInst>(CB))
+    CallBase *newCall;
+    if (auto *ii = dyn_cast<InvokeInst>(cb))
     {
-      New = B.CreateInvoke(F, II->getNormalDest(), II->getUnwindDest(), Args);
+      newCall = b.CreateInvoke(f, ii->getNormalDest(), ii->getUnwindDest(), args);
     }
     else
     {
-      New = B.CreateCall(F, Args);
+      newCall = b.CreateCall(f, args);
     }
-    New->setDebugLoc(CB->getDebugLoc());
-    CB->replaceAllUsesWith(New);
-    CB->eraseFromParent();
+    newCall->setDebugLoc(cb->getDebugLoc());
+    cb->replaceAllUsesWith(newCall);
+    cb->eraseFromParent();
   }
-  return Sites.size();
+  return sites.size();
 }
 
-PreservedAnalyses ConstMapFoldPass::run(Module &M, ModuleAnalysisManager &)
+PreservedAnalyses ConstMapFoldPass::run(Module &m, ModuleAnalysisManager &)
 {
-  if (cmf::Folds.empty())
+  if (cmf::folds.empty())
   {
     return PreservedAnalyses::all();
   }
-  for (const MapInfo &Info : cmf::Folds)
+  for (const MapInfo &info : cmf::folds)
   {
-    Rewriter(M, Info).run();
+    Rewriter(m, info).run();
   }
-  cmf::Folds.clear();
+  cmf::folds.clear();
   return PreservedAnalyses::none();
 }
 
@@ -636,8 +638,8 @@ PreservedAnalyses ConstMapFoldPass::run(Module &M, ModuleAnalysisManager &)
 
 extern "C" LLVM_ATTRIBUTE_WEAK PassPluginLibraryInfo llvmGetPassPluginInfo()
 {
-  return {LLVM_PLUGIN_API_VERSION, "ConstMapFold", "0.1", [](PassBuilder &PB) {
-            PB.registerPipelineStartEPCallback(
-                [](ModulePassManager &MPM, OptimizationLevel) { MPM.addPass(cmf::ConstMapFoldPass()); });
+  return {LLVM_PLUGIN_API_VERSION, "ConstMapFold", "0.1", [](PassBuilder &pb) {
+            pb.registerPipelineStartEPCallback(
+                [](ModulePassManager &mpm, OptimizationLevel) { mpm.addPass(cmf::ConstMapFoldPass()); });
           }};
 }

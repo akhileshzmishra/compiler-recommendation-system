@@ -14,18 +14,18 @@ class ProofUtil {
 public:
   ProofUtil() = delete;
 
-  // Proves that nothing outside Initializer can write to, free or leak Object,
-  // which is in block RootBlock, or any memory reachable from it. On success,
+  // Proves that nothing outside initializer can write to, free or leak object,
+  // which is in block rootBlock, or any memory reachable from it. On success,
   // calls to inline functions the proof relies on go to private copies.
-  static std::optional<std::string> whyMutable(llvm::GlobalVariable *Object, llvm::Function *Initializer,
-                                               const std::vector<MemoryBlock> &Memory, int RootBlock);
+  static std::optional<std::string> whyMutable(llvm::GlobalVariable *object, llvm::Function *initializer,
+                                               const std::vector<MemoryBlock> &memory, int rootBlock);
 
-  // Proves with Z3 that Target may replace Source for every input. "Undecided" is a failure.
-  static std::optional<std::string> whyNotEquivalent(llvm::Function *Source, llvm::Function *Target);
+  // Proves with Z3 that target may replace source for every input. "Undecided" is a failure.
+  static std::optional<std::string> whyNotEquivalent(llvm::Function *source, llvm::Function *target);
 
 private:
   // The proof behind whyNotEquivalent. Throws z3::exception if the solver fails.
-  static std::optional<std::string> findDifference(llvm::Function *Source, llvm::Function *Target);
+  static std::optional<std::string> findDifference(llvm::Function *source, llvm::Function *target);
 };
 
 } // namespace airec

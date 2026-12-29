@@ -18,9 +18,9 @@ namespace mocheck {
 
 void Fd::reset()
 {
-  if (fd_ >= 0)
+  if (d_fd >= 0)
   {
-    close(std::exchange(fd_, -1));
+    close(std::exchange(d_fd, -1));
   }
 }
 
@@ -91,7 +91,7 @@ ProcessResult run_process(const std::vector<std::string> &argv, std::chrono::sec
   writer.reset();
 
   ProcessResult result;
-  const bool finished = read_all(reader.get(), deadline, result.output);
+  const bool finished = read_all(reader.get(), deadline, result.d_output);
   if (!finished)
   {
     kill(pid, SIGKILL);
@@ -102,15 +102,15 @@ ProcessResult run_process(const std::vector<std::string> &argv, std::chrono::sec
   }
   if (!finished)
   {
-    result.end = End::timed_out;
+    result.d_end = End::timed_out;
   }
   else if (WIFSIGNALED(status))
   {
-    result.end = End::signalled, result.code = WTERMSIG(status);
+    result.d_end = End::signalled, result.d_code = WTERMSIG(status);
   }
   else
   {
-    result.end = End::exited, result.code = WEXITSTATUS(status);
+    result.d_end = End::exited, result.d_code = WEXITSTATUS(status);
   }
   return result;
 }

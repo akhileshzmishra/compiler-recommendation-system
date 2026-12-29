@@ -8,11 +8,11 @@
 namespace cmf {
 
 class Action : public clang::PluginASTAction {
-  bool Trust = false;
+  bool d_trust = false;
 
 protected:
-  std::unique_ptr<clang::ASTConsumer> CreateASTConsumer(clang::CompilerInstance &CI, llvm::StringRef) override;
-  bool ParseArgs(const clang::CompilerInstance &CI, const std::vector<std::string> &Args) override;
+  std::unique_ptr<clang::ASTConsumer> CreateASTConsumer(clang::CompilerInstance &ci, llvm::StringRef) override;
+  bool ParseArgs(const clang::CompilerInstance &ci, const std::vector<std::string> &args) override;
 
   ActionType getActionType() override { return AddBeforeMainAction; }
 };

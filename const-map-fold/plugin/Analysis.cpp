@@ -23,34 +23,34 @@
 
 using namespace clang;
 
-std::vector<cmf::MapInfo> cmf::Folds;
-bool cmf::Report = false;
+std::vector<cmf::MapInfo> cmf::folds;
+bool cmf::report = false;
 
 namespace {
 
-StringRef nameOf(const NamedDecl *D) { return D && D->getIdentifier() ? D->getName() : StringRef(); }
+StringRef nameOf(const NamedDecl *d) { return d && d->getIdentifier() ? d->getName() : StringRef(); }
 
-bool isStdRecord(const CXXRecordDecl *R, StringRef Name) { return R && R->isInStdNamespace() && nameOf(R) == Name; }
+bool isStdRecord(const CXXRecordDecl *r, StringRef name) { return r && r->isInStdNamespace() && nameOf(r) == name; }
 
-bool isStdRecord(QualType T, StringRef Name)
+bool isStdRecord(QualType t, StringRef name)
 {
-  return isStdRecord(T.getNonReferenceType()->getAsCXXRecordDecl(), Name);
+  return isStdRecord(t.getNonReferenceType()->getAsCXXRecordDecl(), name);
 }
 
-bool isStdString(QualType T, const ASTContext &C)
+bool isStdString(QualType t, const ASTContext &c)
 {
-  auto *S = dyn_cast_or_null<ClassTemplateSpecializationDecl>(T.getNonReferenceType()->getAsCXXRecordDecl());
-  return isStdRecord(S, "basic_string") && S->getTemplateArgs()[0].getAsType()->isCharType() &&
-         isStdRecord(S->getTemplateArgs()[1].getAsType(), "char_traits") &&
-         isStdRecord(S->getTemplateArgs()[2].getAsType(), "allocator") &&
-         C.getTypeSize(C.getTypeDeclType(S)) == 256; // new-ABI libstdc++ layout
+  auto *s = dyn_cast_or_null<ClassTemplateSpecializationDecl>(t.getNonReferenceType()->getAsCXXRecordDecl());
+  return isStdRecord(s, "basic_string") && s->getTemplateArgs()[0].getAsType()->isCharType() &&
+         isStdRecord(s->getTemplateArgs()[1].getAsType(), "char_traits") &&
+         isStdRecord(s->getTemplateArgs()[2].getAsType(), "allocator") &&
+         c.getTypeSize(c.getTypeDeclType(s)) == 256; // new-ABI libstdc++ layout
 }
 
 // Decl::isInStdNamespace looks only at the direct parent, so ask the class.
-bool isStdFunction(const FunctionDecl *F)
+bool isStdFunction(const FunctionDecl *f)
 {
-  auto *M = dyn_cast<CXXMethodDecl>(F);
-  return M ? M->getParent()->isInStdNamespace() : F->isInStdNamespace();
+  auto *m = dyn_cast<CXXMethodDecl>(f);
+  return m ? m->getParent()->isInStdNamespace() : f->isInStdNamespace();
 }
 
 } // namespace
@@ -59,63 +59,63 @@ namespace cmf {
 
 // ---------------------------------------------------------------- collection
 
-bool Collector::TraverseDecl(Decl *D)
+bool Collector::TraverseDecl(Decl *d)
 {
-  if (D)
+  if (d)
   {
-    if (auto *DC = dyn_cast<DeclContext>(D))
+    if (auto *dc = dyn_cast<DeclContext>(d))
     {
-      if ((isa<FunctionDecl>(D) || isa<CXXRecordDecl>(D)) && DC->isDependentContext())
+      if ((isa<FunctionDecl>(d) || isa<CXXRecordDecl>(d)) && dc->isDependentContext())
       {
         return true;
       }
     }
   }
-  return RecursiveASTVisitor::TraverseDecl(D);
+  return RecursiveASTVisitor::TraverseDecl(d);
 }
 
-bool Collector::VisitVarDecl(VarDecl *V)
+bool Collector::VisitVarDecl(VarDecl *v)
 {
-  if (V->isThisDeclarationADefinition() == VarDecl::Definition && V->hasGlobalStorage() &&
-      !V->getType()->isDependentType() && isStdRecord(V->getType(), "map") && !V->getType()->isReferenceType())
+  if (v->isThisDeclarationADefinition() == VarDecl::Definition && v->hasGlobalStorage() &&
+      !v->getType()->isDependentType() && isStdRecord(v->getType(), "map") && !v->getType()->isReferenceType())
   {
-    Maps.push_back(V);
+    d_maps.push_back(v);
   }
   return true;
 }
 
-bool Collector::VisitDeclRefExpr(DeclRefExpr *E)
+bool Collector::VisitDeclRefExpr(DeclRefExpr *e)
 {
-  Refs[E->getDecl()->getCanonicalDecl()].push_back(E);
+  d_refs[e->getDecl()->getCanonicalDecl()].push_back(e);
   return true;
 }
 
-bool Collector::VisitFunctionDecl(FunctionDecl *F)
+bool Collector::VisitFunctionDecl(FunctionDecl *f)
 {
-  if (F->doesThisDeclarationHaveABody())
+  if (f->doesThisDeclarationHaveABody())
   {
-    Visited.insert(F);
+    d_visited.insert(f);
   }
   return true;
 }
 
 // -------------------------------------------------------------- escape check
 
-bool ImmutabilityChecker::check(const VarDecl *V)
+bool ImmutabilityChecker::check(const VarDecl *v)
 {
-  taint(V, Track::Map);
-  while (!Work.empty())
+  taint(v, Track::Map);
+  while (!d_work.empty())
   {
-    auto [D, K] = Work.back();
-    Work.pop_back();
-    auto It = Col.Refs.find(D);
-    if (It == Col.Refs.end())
+    auto [d, k] = d_work.back();
+    d_work.pop_back();
+    auto it = d_col.d_refs.find(d);
+    if (it == d_col.d_refs.end())
     {
       continue;
     }
-    for (const DeclRefExpr *E : It->second)
+    for (const DeclRefExpr *e : it->second)
     {
-      if (!usesOk(E, K))
+      if (!usesOk(e, k))
       {
         return false;
       }
@@ -124,49 +124,49 @@ bool ImmutabilityChecker::check(const VarDecl *V)
   return true;
 }
 
-bool ImmutabilityChecker::taint(const ValueDecl *V, Track K)
+bool ImmutabilityChecker::taint(const ValueDecl *v, Track k)
 {
-  const Decl *D = V->getCanonicalDecl();
-  auto [It, New] = Seen.try_emplace(D, K);
-  if (New)
+  const Decl *d = v->getCanonicalDecl();
+  auto [it, isNew] = d_seen.try_emplace(d, k);
+  if (isNew)
   {
-    Work.push_back({D, K});
+    d_work.push_back({d, k});
   }
-  return New || It->second == K;
+  return isNew || it->second == k;
 }
 
-bool ImmutabilityChecker::usesOk(const Expr *E, Track K)
+bool ImmutabilityChecker::usesOk(const Expr *e, Track k)
 {
-  auto Parents = Ctx.getParentMapContext().getParents(*E);
-  if (Parents.empty())
+  auto parents = d_ctx.getParentMapContext().getParents(*e);
+  if (parents.empty())
   {
     return false;
   }
-  for (const DynTypedNode &P : Parents)
+  for (const DynTypedNode &p : parents)
   {
-    bool Ok = false;
-    if (auto *V = P.get<VarDecl>())
+    bool ok = false;
+    if (auto *v = p.get<VarDecl>())
     {
-      Ok = bindOk(V, K);
+      ok = bindOk(v, k);
     }
-    else if (auto *B = P.get<BindingDecl>())
+    else if (auto *b = p.get<BindingDecl>())
     {
-      Ok = K == Track::Elem && taint(B, K);
+      ok = k == Track::Elem && taint(b, k);
     }
-    else if (auto *S = P.get<Stmt>())
+    else if (auto *s = p.get<Stmt>())
     {
-      Ok = parentOk(E, S, K);
+      ok = parentOk(e, s, k);
     }
-    if (!Ok)
+    if (!ok)
     {
-      if (Where.isInvalid() || Ctx.getSourceManager().isInSystemHeader(Where))
+      if (d_where.isInvalid() || d_ctx.getSourceManager().isInSystemHeader(d_where))
       {
-        Where = E->getExprLoc();
+        d_where = e->getExprLoc();
       }
       if (getenv("MAPFOLD_DEBUG"))
       {
         llvm::errs() << "rejected by parent:\n";
-        P.dump(llvm::errs(), Ctx);
+        p.dump(llvm::errs(), d_ctx);
       }
       return false;
     }
@@ -174,242 +174,242 @@ bool ImmutabilityChecker::usesOk(const Expr *E, Track K)
   return true;
 }
 
-bool ImmutabilityChecker::bindOk(const VarDecl *V, Track K)
+bool ImmutabilityChecker::bindOk(const VarDecl *v, Track k)
 {
-  if (V->isExternallyVisible())
+  if (v->isExternallyVisible())
   {
     return false;
   }
-  if (auto *DD = dyn_cast<DecompositionDecl>(V))
+  if (auto *dd = dyn_cast<DecompositionDecl>(v))
   {
-    for (const BindingDecl *B : DD->bindings())
+    for (const BindingDecl *b : dd->bindings())
     {
-      if (K != Track::Elem || !taint(B, Track::Elem))
+      if (k != Track::Elem || !taint(b, Track::Elem))
       {
         return false;
       }
-      if (const VarDecl *H = B->getHoldingVar())
+      if (const VarDecl *h = b->getHoldingVar())
       {
-        if (!taint(H, Track::Elem))
+        if (!taint(h, Track::Elem))
         {
           return false;
         }
       }
     }
   }
-  return taint(V, K);
+  return taint(v, k);
 }
 
-bool ImmutabilityChecker::parentOk(const Expr *E, const Stmt *S, Track K)
+bool ImmutabilityChecker::parentOk(const Expr *e, const Stmt *s, Track k)
 {
   if (isa<CompoundStmt, IfStmt, ForStmt, WhileStmt, DoStmt, LabelStmt, CXXForRangeStmt, SwitchCase, SwitchStmt,
-          AttributedStmt>(S))
+          AttributedStmt>(s))
   {
     return true; // value discarded or already converted
   }
   // Clang shares unchanged nodes between a template and its instantiations.
   // The template itself produces no code; the instantiation is the other
   // parent and is checked separately.
-  if (auto *X = dyn_cast<Expr>(S); X && (X->isInstantiationDependent() || isa<UnresolvedMemberExpr>(X)))
+  if (auto *x = dyn_cast<Expr>(s); x && (x->isInstantiationDependent() || isa<UnresolvedMemberExpr>(x)))
   {
     return true;
   }
-  if (isa<ParenExpr, ExprWithCleanups, CXXBindTemporaryExpr, MaterializeTemporaryExpr, ConstantExpr>(S))
+  if (isa<ParenExpr, ExprWithCleanups, CXXBindTemporaryExpr, MaterializeTemporaryExpr, ConstantExpr>(s))
   {
-    return usesOk(cast<Expr>(S), K);
+    return usesOk(cast<Expr>(s), k);
   }
-  if (auto *C = dyn_cast<ImplicitCastExpr>(S))
+  if (auto *c = dyn_cast<ImplicitCastExpr>(s))
   {
-    switch (C->getCastKind())
+    switch (c->getCastKind())
     {
     case CK_LValueToRValue:
       // Reading a scalar copies it. A pointer to an element stays tracked.
-      return K == Track::ElemPtr ? usesOk(C, K) : K == Track::Elem;
+      return k == Track::ElemPtr ? usesOk(c, k) : k == Track::Elem;
     case CK_NoOp:
     case CK_UserDefinedConversion:
-    case CK_ConstructorConversion: return usesOk(C, K);
+    case CK_ConstructorConversion: return usesOk(c, k);
     default: return false;
     }
   }
-  if (auto *C = dyn_cast<ExplicitCastExpr>(S))
+  if (auto *c = dyn_cast<ExplicitCastExpr>(s))
   {
-    return C->getCastKind() == CK_ToVoid;
+    return c->getCastKind() == CK_ToVoid;
   }
-  if (auto *C = dyn_cast<ConditionalOperator>(S))
+  if (auto *c = dyn_cast<ConditionalOperator>(s))
   {
-    return usesOk(C, K);
+    return usesOk(c, k);
   }
-  if (auto *B = dyn_cast<BinaryOperator>(S))
+  if (auto *b = dyn_cast<BinaryOperator>(s))
   {
-    return B->getOpcode() == BO_Comma && (B->getLHS() == E || usesOk(B, K));
+    return b->getOpcode() == BO_Comma && (b->getLHS() == e || usesOk(b, k));
   }
-  if (auto *M = dyn_cast<MemberExpr>(S))
+  if (auto *m = dyn_cast<MemberExpr>(s))
   {
-    return memberOk(M, K);
+    return memberOk(m, k);
   }
-  if (auto *L = dyn_cast<LambdaExpr>(S))
+  if (auto *l = dyn_cast<LambdaExpr>(s))
   {
     // Plain captures: uses in the body name the captured variable itself.
-    for (auto [Cap, Init] : llvm::zip(L->captures(), L->capture_inits()))
+    for (auto [cap, init] : llvm::zip(l->captures(), l->capture_inits()))
     {
-      if (Init && Init->IgnoreParenImpCasts() == E->IgnoreParenImpCasts() &&
-          (!Cap.capturesVariable() || cast<VarDecl>(Cap.getCapturedVar())->isInitCapture()))
+      if (init && init->IgnoreParenImpCasts() == e->IgnoreParenImpCasts() &&
+          (!cap.capturesVariable() || cast<VarDecl>(cap.getCapturedVar())->isInitCapture()))
       {
         return false;
       }
     }
-    return isa<DeclRefExpr>(E->IgnoreParenImpCasts());
+    return isa<DeclRefExpr>(e->IgnoreParenImpCasts());
   }
-  if (auto *C = dyn_cast<CXXConstructExpr>(S))
+  if (auto *c = dyn_cast<CXXConstructExpr>(s))
   {
-    return constructOk(E, C, K);
+    return constructOk(e, c, k);
   }
-  if (auto *C = dyn_cast<CallExpr>(S))
+  if (auto *c = dyn_cast<CallExpr>(s))
   {
-    return argumentOk(E, C, K);
+    return argumentOk(e, c, k);
   }
   return false;
 }
 
-bool ImmutabilityChecker::memberOk(const MemberExpr *M, Track K)
+bool ImmutabilityChecker::memberOk(const MemberExpr *m, Track k)
 {
-  if (auto *F = dyn_cast<FieldDecl>(M->getMemberDecl()))
+  if (auto *f = dyn_cast<FieldDecl>(m->getMemberDecl()))
   {
-    if (!isStdRecord(dyn_cast<CXXRecordDecl>(F->getParent()), "pair"))
+    if (!isStdRecord(dyn_cast<CXXRecordDecl>(f->getParent()), "pair"))
     {
       return false;
     }
-    if (M->isArrow())
+    if (m->isArrow())
     {
-      return K == Track::ElemPtr && usesOk(M, Track::Elem);
+      return k == Track::ElemPtr && usesOk(m, Track::Elem);
     }
-    return (K == Track::Elem || K == Track::Iter) && usesOk(M, K);
+    return (k == Track::Elem || k == Track::Iter) && usesOk(m, k);
   }
-  auto *Method = dyn_cast<CXXMethodDecl>(M->getMemberDecl());
-  if (!Method || !Method->getParent()->isInStdNamespace())
+  auto *method = dyn_cast<CXXMethodDecl>(m->getMemberDecl());
+  if (!method || !method->getParent()->isInStdNamespace())
   {
     return false;
   }
-  const CXXMemberCallExpr *Call = nullptr;
-  const Expr *Cur = M;
-  while (!Call)
+  const CXXMemberCallExpr *call = nullptr;
+  const Expr *cur = m;
+  while (!call)
   { // skip parentheses between the member and the call
-    auto Ps = Ctx.getParentMapContext().getParents(*Cur);
-    if (Ps.size() != 1 || !Ps[0].get<Expr>())
+    auto ps = d_ctx.getParentMapContext().getParents(*cur);
+    if (ps.size() != 1 || !ps[0].get<Expr>())
     {
       return false;
     }
-    const Expr *P = Ps[0].get<Expr>();
-    if (!(Call = dyn_cast<CXXMemberCallExpr>(P)) && !isa<ParenExpr>(P))
+    const Expr *p = ps[0].get<Expr>();
+    if (!(call = dyn_cast<CXXMemberCallExpr>(p)) && !isa<ParenExpr>(p))
     {
       return false;
     }
-    Cur = P;
+    cur = p;
   }
-  StringRef N = nameOf(Method);
-  if (K == Track::Map)
+  StringRef n = nameOf(method);
+  if (k == Track::Map)
   {
-    if (N == "at")
+    if (n == "at")
     {
-      return usesOk(Call, Track::Elem);
+      return usesOk(call, Track::Elem);
     }
-    return llvm::StringSwitch<bool>(N).Cases("count", "contains", "size", "empty", "max_size", true).Default(false) ||
-           (llvm::StringSwitch<bool>(N)
+    return llvm::StringSwitch<bool>(n).Cases("count", "contains", "size", "empty", "max_size", true).Default(false) ||
+           (llvm::StringSwitch<bool>(n)
                 .Cases("find", "lower_bound", "upper_bound", "equal_range", true)
                 .Cases("begin", "end", "cbegin", "cend", true)
                 .Cases("rbegin", "rend", "crbegin", "crend", true)
                 .Default(false) &&
-            usesOk(Call, Track::Iter));
+            usesOk(call, Track::Iter));
   }
-  if (K == Track::Iter)
+  if (k == Track::Iter)
   {
-    if (N == "base")
+    if (n == "base")
     {
-      return usesOk(Call, K);
+      return usesOk(call, k);
     }
-    switch (Method->getOverloadedOperator())
+    switch (method->getOverloadedOperator())
     {
-    case OO_Star: return usesOk(Call, Track::Elem);
-    case OO_Arrow: return usesOk(Call, Track::ElemPtr);
+    case OO_Star: return usesOk(call, Track::Elem);
+    case OO_Arrow: return usesOk(call, Track::ElemPtr);
     default: return false;
     }
   }
   // Const member of a std::string element that returns a plain value.
-  QualType R = Call->getType();
-  return K == Track::Elem && Method->isConst() && isStdRecord(Method->getParent(), "basic_string") &&
-         Call->isPRValue() && (R->isArithmeticType() || isStdRecord(R, "basic_string"));
+  QualType r = call->getType();
+  return k == Track::Elem && method->isConst() && isStdRecord(method->getParent(), "basic_string") &&
+         call->isPRValue() && (r->isArithmeticType() || isStdRecord(r, "basic_string"));
 }
 
-bool ImmutabilityChecker::constructOk(const Expr *E, const CXXConstructExpr *C, Track K)
+bool ImmutabilityChecker::constructOk(const Expr *e, const CXXConstructExpr *c, Track k)
 {
-  const CXXConstructorDecl *D = C->getConstructor();
-  const CXXRecordDecl *R = D->getParent();
-  if (R->isInStdNamespace())
+  const CXXConstructorDecl *d = c->getConstructor();
+  const CXXRecordDecl *r = d->getParent();
+  if (r->isInStdNamespace())
   {
-    if (K == Track::Iter && C->getNumArgs() == 1 &&
-        (nameOf(R) == "_Rb_tree_const_iterator" || nameOf(R) == "reverse_iterator" || nameOf(R) == "pair"))
+    if (k == Track::Iter && c->getNumArgs() == 1 &&
+        (nameOf(r) == "_Rb_tree_const_iterator" || nameOf(r) == "reverse_iterator" || nameOf(r) == "pair"))
     {
-      return usesOk(C, K);
+      return usesOk(c, k);
     }
-    if (D->isCopyOrMoveConstructor())
+    if (d->isCopyOrMoveConstructor())
     {
-      if (K == Track::Map)
+      if (k == Track::Map)
       {
-        return nameOf(R) == "map";
+        return nameOf(r) == "map";
       }
-      if (K == Track::Elem) // copies of a value_type or std::string
+      if (k == Track::Elem) // copies of a value_type or std::string
       {
-        return nameOf(R) == "basic_string" || nameOf(R) == "pair";
+        return nameOf(r) == "basic_string" || nameOf(r) == "pair";
       }
     }
   }
-  for (unsigned I = 0; I < C->getNumArgs(); ++I)
+  for (unsigned i = 0; i < c->getNumArgs(); ++i)
   {
-    if (C->getArg(I) == E)
+    if (c->getArg(i) == e)
     {
-      return paramOk(D, I, K);
+      return paramOk(d, i, k);
     }
   }
   return false;
 }
 
-bool ImmutabilityChecker::paramOk(const FunctionDecl *F, unsigned I, Track K)
+bool ImmutabilityChecker::paramOk(const FunctionDecl *f, unsigned i, Track k)
 {
-  const FunctionDecl *Def = F->getDefinition();
-  if (!Def || !Col.Visited.count(Def) || Def->hasAttr<WeakAttr>() || I >= Def->getNumParams())
+  const FunctionDecl *def = f->getDefinition();
+  if (!def || !d_col.d_visited.count(def) || def->hasAttr<WeakAttr>() || i >= def->getNumParams())
   {
     return false;
   }
-  if (auto *M = dyn_cast<CXXMethodDecl>(Def); M && M->isVirtual())
+  if (auto *m = dyn_cast<CXXMethodDecl>(def); m && m->isVirtual())
   {
     return false;
   }
-  return taint(Def->getParamDecl(I), K);
+  return taint(def->getParamDecl(i), k);
 }
 
-bool ImmutabilityChecker::argumentOk(const Expr *E, const CallExpr *C, Track K)
+bool ImmutabilityChecker::argumentOk(const Expr *e, const CallExpr *c, Track k)
 {
-  const FunctionDecl *F = C->getDirectCallee();
-  if (!F)
+  const FunctionDecl *f = c->getDirectCallee();
+  if (!f)
   {
     return false;
   }
-  unsigned Idx = 0;
-  while (Idx < C->getNumArgs() && C->getArg(Idx) != E)
+  unsigned idx = 0;
+  while (idx < c->getNumArgs() && c->getArg(idx) != e)
   {
-    ++Idx;
+    ++idx;
   }
-  if (Idx == C->getNumArgs())
+  if (idx == c->getNumArgs())
   {
     return false;
   }
-  auto *Method = dyn_cast<CXXMethodDecl>(F);
-  bool IsMemberOp = isa<CXXOperatorCallExpr>(C) && Method && !Method->isStatic();
+  auto *method = dyn_cast<CXXMethodDecl>(f);
+  bool isMemberOp = isa<CXXOperatorCallExpr>(c) && method && !method->isStatic();
 
-  if (isStdFunction(F))
+  if (isStdFunction(f))
   {
-    OverloadedOperatorKind O = F->getOverloadedOperator();
-    switch (O)
+    OverloadedOperatorKind o = f->getOverloadedOperator();
+    switch (o)
     {
     case OO_EqualEqual:
     case OO_ExclaimEqual:
@@ -421,498 +421,498 @@ bool ImmutabilityChecker::argumentOk(const Expr *E, const CallExpr *C, Track K)
     case OO_LessLess:
     case OO_Plus:
     case OO_PlusEqual:
-      if (K == Track::Elem)
+      if (k == Track::Elem)
       {
         return true;
       }
       break;
     case OO_Star:
-      if (K == Track::Iter)
+      if (k == Track::Iter)
       {
-        return usesOk(C, Track::Elem);
+        return usesOk(c, Track::Elem);
       }
       break;
     case OO_Arrow:
-      if (K == Track::Iter)
+      if (k == Track::Iter)
       {
-        return usesOk(C, Track::ElemPtr);
+        return usesOk(c, Track::ElemPtr);
       }
       break;
     case OO_PlusPlus:
     case OO_MinusMinus:
-      if (K == Track::Iter)
+      if (k == Track::Iter)
       {
-        return usesOk(C, K);
+        return usesOk(c, k);
       }
       break;
     case OO_Equal:
-      if (K == Track::Elem)
+      if (k == Track::Elem)
       {
-        return Idx == 1 && isStdRecord(Method->getParent(), "basic_string");
+        return idx == 1 && isStdRecord(method->getParent(), "basic_string");
       }
-      if (K == Track::Iter)
+      if (k == Track::Iter)
       {
-        auto *L = dyn_cast<DeclRefExpr>(C->getArg(0)->IgnoreParenImpCasts());
-        auto *V = L ? dyn_cast<VarDecl>(L->getDecl()) : nullptr;
-        return V && !V->isExternallyVisible() && taint(V, K) && (Idx == 0 || usesOk(C, K));
+        auto *l = dyn_cast<DeclRefExpr>(c->getArg(0)->IgnoreParenImpCasts());
+        auto *v = l ? dyn_cast<VarDecl>(l->getDecl()) : nullptr;
+        return v && !v->isExternallyVisible() && taint(v, k) && (idx == 0 || usesOk(c, k));
       }
       return false;
     default: break;
     }
-    if (K == Track::Elem && nameOf(F) == "get" && Idx == 0) // pair member
+    if (k == Track::Elem && nameOf(f) == "get" && idx == 0) // pair member
     {
-      return usesOk(C, K);
+      return usesOk(c, k);
     }
-    if (K == Track::Elem && Method && !IsMemberOp &&
-        llvm::StringSwitch<bool>(nameOf(F)).Cases("push_back", "push_front", "append", true).Default(false))
+    if (k == Track::Elem && method && !isMemberOp &&
+        llvm::StringSwitch<bool>(nameOf(f)).Cases("push_back", "push_front", "append", true).Default(false))
     {
       return true; // these copy their argument
     }
   }
-  if (IsMemberOp)
+  if (isMemberOp)
   {
-    if (Idx == 0)
+    if (idx == 0)
     {
       return false;
     }
-    --Idx;
+    --idx;
   }
-  return paramOk(F, Idx, K);
+  return paramOk(f, idx, k);
 }
 
 // -------------------------------------------------------------- initialiser
 
-const Expr *InitReader::strip(const Expr *E)
+const Expr *InitReader::strip(const Expr *e)
 {
   while (true)
   {
-    const Expr *N = E->IgnoreParens();
-    if (auto *X = dyn_cast<FullExpr>(N))
+    const Expr *n = e->IgnoreParens();
+    if (auto *x = dyn_cast<FullExpr>(n))
     {
-      N = X->getSubExpr();
+      n = x->getSubExpr();
     }
-    else if (auto *X = dyn_cast<MaterializeTemporaryExpr>(N))
+    else if (auto *x = dyn_cast<MaterializeTemporaryExpr>(n))
     {
-      N = X->getSubExpr();
+      n = x->getSubExpr();
     }
-    else if (auto *X = dyn_cast<CXXBindTemporaryExpr>(N))
+    else if (auto *x = dyn_cast<CXXBindTemporaryExpr>(n))
     {
-      N = X->getSubExpr();
+      n = x->getSubExpr();
     }
-    else if (auto *X = dyn_cast<CastExpr>(N);
-             X && (X->getCastKind() == CK_NoOp || X->getCastKind() == CK_ConstructorConversion))
+    else if (auto *x = dyn_cast<CastExpr>(n);
+             x && (x->getCastKind() == CK_NoOp || x->getCastKind() == CK_ConstructorConversion))
     {
-      N = X->getSubExpr();
+      n = x->getSubExpr();
     }
-    if (N == E)
+    if (n == e)
     {
-      return E;
+      return e;
     }
-    E = N;
+    e = n;
   }
 }
 
-bool InitReader::supported(QualType T, bool Key)
+bool InitReader::supported(QualType t, bool key)
 {
-  T = T.getCanonicalType().getUnqualifiedType();
-  if (T->isIntegralOrEnumerationType())
+  t = t.getCanonicalType().getUnqualifiedType();
+  if (t->isIntegralOrEnumerationType())
   {
-    return !T->isBitIntType() && Ctx.getTypeSize(T) <= 64;
+    return !t->isBitIntType() && d_ctx.getTypeSize(t) <= 64;
   }
-  if (isStdString(T, Ctx))
+  if (isStdString(t, d_ctx))
   {
     return true;
   }
-  if (Key)
+  if (key)
   {
     return false;
   }
-  return T->isSpecificBuiltinType(BuiltinType::Float) || T->isSpecificBuiltinType(BuiltinType::Double) || isCharPtr(T);
+  return t->isSpecificBuiltinType(BuiltinType::Float) || t->isSpecificBuiltinType(BuiltinType::Double) || isCharPtr(t);
 }
 
-bool InitReader::isCharPtr(QualType T)
+bool InitReader::isCharPtr(QualType t)
 {
-  return T->isPointerType() && T->getPointeeType()->isCharType() && T->getPointeeType().isConstQualified();
+  return t->isPointerType() && t->getPointeeType()->isCharType() && t->getPointeeType().isConstQualified();
 }
 
-std::optional<Component> InitReader::fromAPValue(const APValue &V, QualType To)
+std::optional<Component> InitReader::fromAPValue(const APValue &v, QualType to)
 {
-  Component C;
-  if (To->isIntegralOrEnumerationType() && V.isInt())
+  Component c;
+  if (to->isIntegralOrEnumerationType() && v.isInt())
   {
-    C.Bits = Ctx.getTypeSize(To);
-    C.Int = To->isBooleanType() ? V.getInt() != 0 : V.getInt().extOrTrunc(C.Bits).getZExtValue();
-    return C;
+    c.d_bits = d_ctx.getTypeSize(to);
+    c.d_int = to->isBooleanType() ? v.getInt() != 0 : v.getInt().extOrTrunc(c.d_bits).getZExtValue();
+    return c;
   }
-  if (To->isRealFloatingType())
+  if (to->isRealFloatingType())
   {
-    const llvm::fltSemantics &Sem = Ctx.getFloatTypeSemantics(To);
-    llvm::APFloat F(Sem);
-    bool Lost;
-    if (V.isFloat())
+    const llvm::fltSemantics &sem = d_ctx.getFloatTypeSemantics(to);
+    llvm::APFloat f(sem);
+    bool lost;
+    if (v.isFloat())
     {
-      F = V.getFloat();
-      F.convert(Sem, llvm::APFloat::rmNearestTiesToEven, &Lost);
+      f = v.getFloat();
+      f.convert(sem, llvm::APFloat::rmNearestTiesToEven, &lost);
     }
-    else if (V.isInt())
+    else if (v.isInt())
     {
-      F.convertFromAPInt(V.getInt(), V.getInt().isSigned(), llvm::APFloat::rmNearestTiesToEven);
+      f.convertFromAPInt(v.getInt(), v.getInt().isSigned(), llvm::APFloat::rmNearestTiesToEven);
     }
     else
     {
       return std::nullopt;
     }
-    C.K = Ctx.getTypeSize(To) == 32 ? Kind::Float : Kind::Double;
-    C.Int = F.bitcastToAPInt().getZExtValue();
-    return C;
+    c.d_k = d_ctx.getTypeSize(to) == 32 ? Kind::Float : Kind::Double;
+    c.d_int = f.bitcastToAPInt().getZExtValue();
+    return c;
   }
-  if (isCharPtr(To) && V.isLValue())
+  if (isCharPtr(to) && v.isLValue())
   {
-    if (V.isNullPointer())
+    if (v.isNullPointer())
     {
-      C.K = Kind::NullPtr;
-      return C;
+      c.d_k = Kind::NullPtr;
+      return c;
     }
-    auto *Base = V.getLValueBase().dyn_cast<const Expr *>();
-    auto *SL = dyn_cast_or_null<StringLiteral>(Base);
-    if (!SL || SL->getCharByteWidth() != 1 || !V.getLValueOffset().isZero())
+    auto *base = v.getLValueBase().dyn_cast<const Expr *>();
+    auto *sl = dyn_cast_or_null<StringLiteral>(base);
+    if (!sl || sl->getCharByteWidth() != 1 || !v.getLValueOffset().isZero())
     {
       return std::nullopt;
     }
-    C.K = Kind::CStr;
-    C.Str = SL->getBytes().str();
-    return C;
+    c.d_k = Kind::CStr;
+    c.d_str = sl->getBytes().str();
+    return c;
   }
   return std::nullopt;
 }
 
-std::optional<APValue> InitReader::evaluate(const Expr *E)
+std::optional<APValue> InitReader::evaluate(const Expr *e)
 {
-  Expr::EvalResult R;
-  if (E->isValueDependent() || !E->EvaluateAsRValue(R, Ctx) || R.HasSideEffects || R.HasUndefinedBehavior)
+  Expr::EvalResult r;
+  if (e->isValueDependent() || !e->EvaluateAsRValue(r, d_ctx) || r.HasSideEffects || r.HasUndefinedBehavior)
   {
     return std::nullopt;
   }
-  return R.Val;
+  return r.Val;
 }
 
-std::optional<Component> InitReader::read(const Expr *E, QualType To)
+std::optional<Component> InitReader::read(const Expr *e, QualType to)
 {
-  To = To.getCanonicalType().getUnqualifiedType();
-  E = strip(E);
-  if (!isStdString(To, Ctx))
+  to = to.getCanonicalType().getUnqualifiedType();
+  e = strip(e);
+  if (!isStdString(to, d_ctx))
   {
-    if (auto *SL = dyn_cast<StringLiteral>(E))
+    if (auto *sl = dyn_cast<StringLiteral>(e))
     {
-      if (!isCharPtr(To) || SL->getCharByteWidth() != 1)
+      if (!isCharPtr(to) || sl->getCharByteWidth() != 1)
       {
         return std::nullopt;
       }
-      Component C;
-      C.K = Kind::CStr;
-      C.Str = SL->getBytes().str();
-      return C;
+      Component c;
+      c.d_k = Kind::CStr;
+      c.d_str = sl->getBytes().str();
+      return c;
     }
-    auto V = evaluate(E);
-    return V ? fromAPValue(*V, To) : std::nullopt;
+    auto v = evaluate(e);
+    return v ? fromAPValue(*v, to) : std::nullopt;
   }
   // std::string: from a const char* constant, or nested copies of one.
-  Component C;
-  C.K = Kind::StdString;
-  if (auto *CE = dyn_cast<CXXConstructExpr>(E))
+  Component c;
+  c.d_k = Kind::StdString;
+  if (auto *ce = dyn_cast<CXXConstructExpr>(e))
   {
-    if (!isStdString(CE->getType(), Ctx))
+    if (!isStdString(ce->getType(), d_ctx))
     {
       return std::nullopt;
     }
-    if (CE->getNumArgs() == 0)
+    if (ce->getNumArgs() == 0)
     {
-      return C;
+      return c;
     }
-    for (unsigned I = 1; I < CE->getNumArgs(); ++I)
+    for (unsigned i = 1; i < ce->getNumArgs(); ++i)
     {
-      if (!isa<CXXDefaultArgExpr>(CE->getArg(I)))
+      if (!isa<CXXDefaultArgExpr>(ce->getArg(i)))
       {
         return std::nullopt;
       }
     }
-    if (!CE->getConstructor()->isCopyOrMoveConstructor() &&
-        !isCharPtr(CE->getConstructor()->getParamDecl(0)->getType()))
+    if (!ce->getConstructor()->isCopyOrMoveConstructor() &&
+        !isCharPtr(ce->getConstructor()->getParamDecl(0)->getType()))
     {
       return std::nullopt;
     }
-    return read(CE->getArg(0), To);
+    return read(ce->getArg(0), to);
   }
-  if (auto *X = dyn_cast<ImplicitCastExpr>(E); X && X->getCastKind() == CK_ArrayToPointerDecay)
+  if (auto *x = dyn_cast<ImplicitCastExpr>(e); x && x->getCastKind() == CK_ArrayToPointerDecay)
   {
-    return read(X->getSubExpr(), To);
+    return read(x->getSubExpr(), to);
   }
-  std::optional<Component> P;
-  if (isa<StringLiteral>(E) || isCharPtr(E->getType()))
+  std::optional<Component> p;
+  if (isa<StringLiteral>(e) || isCharPtr(e->getType()))
   {
-    P = read(E, Ctx.getPointerType(Ctx.CharTy.withConst()));
+    p = read(e, d_ctx.getPointerType(d_ctx.CharTy.withConst()));
   }
-  if (!P || P->K != Kind::CStr)
+  if (!p || p->d_k != Kind::CStr)
   {
     return std::nullopt;
   }
-  C.Str = P->Str.substr(0, P->Str.find('\0')); // strlen semantics
-  return C;
+  c.d_str = p->d_str.substr(0, p->d_str.find('\0')); // strlen semantics
+  return c;
 }
 
-std::optional<std::pair<Component, Component>> InitReader::readPair(const Expr *E, QualType KT, QualType VT)
+std::optional<std::pair<Component, Component>> InitReader::readPair(const Expr *e, QualType kt, QualType vt)
 {
-  E = strip(E);
-  if (!isStdString(KT, Ctx) && !isStdString(VT, Ctx))
+  e = strip(e);
+  if (!isStdString(kt, d_ctx) && !isStdString(vt, d_ctx))
   {
-    auto V = evaluate(E);
-    if (!V || !V->isStruct() || V->getStructNumFields() != 2)
+    auto v = evaluate(e);
+    if (!v || !v->isStruct() || v->getStructNumFields() != 2)
     {
       return std::nullopt;
     }
-    auto A = fromAPValue(V->getStructField(0), KT);
-    auto B = fromAPValue(V->getStructField(1), VT);
-    if (!A || !B)
+    auto a = fromAPValue(v->getStructField(0), kt);
+    auto b = fromAPValue(v->getStructField(1), vt);
+    if (!a || !b)
     {
       return std::nullopt;
     }
-    return std::make_pair(*A, *B);
+    return std::make_pair(*a, *b);
   }
-  auto *CE = dyn_cast<CXXConstructExpr>(E);
-  if (!CE || !isStdRecord(CE->getType(), "pair"))
+  auto *ce = dyn_cast<CXXConstructExpr>(e);
+  if (!ce || !isStdRecord(ce->getType(), "pair"))
   {
     return std::nullopt;
   }
-  if (CE->getNumArgs() == 1 && CE->getConstructor()->isCopyOrMoveConstructor())
+  if (ce->getNumArgs() == 1 && ce->getConstructor()->isCopyOrMoveConstructor())
   {
-    return readPair(CE->getArg(0), KT, VT);
+    return readPair(ce->getArg(0), kt, vt);
   }
-  if (CE->getNumArgs() != 2)
-  {
-    return std::nullopt;
-  }
-  auto A = read(CE->getArg(0), KT);
-  auto B = read(CE->getArg(1), VT);
-  if (!A || !B)
+  if (ce->getNumArgs() != 2)
   {
     return std::nullopt;
   }
-  return std::make_pair(*A, *B);
+  auto a = read(ce->getArg(0), kt);
+  auto b = read(ce->getArg(1), vt);
+  if (!a || !b)
+  {
+    return std::nullopt;
+  }
+  return std::make_pair(*a, *b);
 }
 
-bool InitReader::readMap(const Expr *E, QualType KT, QualType VT, cmf::MapInfo &Info)
+bool InitReader::readMap(const Expr *e, QualType kt, QualType vt, cmf::MapInfo &info)
 {
-  if (!E)
+  if (!e)
   {
     return false;
   }
-  E = strip(E);
-  auto *CE = dyn_cast<CXXConstructExpr>(E);
-  if (!CE || !isStdRecord(CE->getType(), "map"))
+  e = strip(e);
+  auto *ce = dyn_cast<CXXConstructExpr>(e);
+  if (!ce || !isStdRecord(ce->getType(), "map"))
   {
     return false;
   }
-  if (CE->getNumArgs() == 1 && CE->getConstructor()->isCopyOrMoveConstructor())
+  if (ce->getNumArgs() == 1 && ce->getConstructor()->isCopyOrMoveConstructor())
   {
-    return readMap(CE->getArg(0), KT, VT, Info);
+    return readMap(ce->getArg(0), kt, vt, info);
   }
-  if (CE->getNumArgs() == 0)
+  if (ce->getNumArgs() == 0)
   {
     return true;
   }
-  for (unsigned I = 1; I < CE->getNumArgs(); ++I)
+  for (unsigned i = 1; i < ce->getNumArgs(); ++i)
   {
-    if (!isa<CXXDefaultArgExpr>(CE->getArg(I)))
+    if (!isa<CXXDefaultArgExpr>(ce->getArg(i)))
     {
       return false;
     }
   }
-  auto *IL = dyn_cast<CXXStdInitializerListExpr>(strip(CE->getArg(0)));
-  if (!IL)
+  auto *il = dyn_cast<CXXStdInitializerListExpr>(strip(ce->getArg(0)));
+  if (!il)
   {
     return false;
   }
-  auto *List = dyn_cast<InitListExpr>(strip(IL->getSubExpr()));
-  if (!List || List->hasArrayFiller())
+  auto *list = dyn_cast<InitListExpr>(strip(il->getSubExpr()));
+  if (!list || list->hasArrayFiller())
   {
     return false;
   }
-  for (const Expr *Elem : List->inits())
+  for (const Expr *elem : list->inits())
   {
-    auto P = readPair(Elem, KT, VT);
-    if (!P)
+    auto p = readPair(elem, kt, vt);
+    if (!p)
     {
       return false;
     }
-    Info.Elems.push_back(*P);
+    info.d_elems.push_back(*p);
   }
   // std::map order, first duplicate wins.
-  bool Signed = KT->isSignedIntegerOrEnumerationType();
-  auto Less = [&](const auto &A, const auto &B) {
-    if (A.first.K == Kind::StdString)
+  bool isSigned = kt->isSignedIntegerOrEnumerationType();
+  auto less = [&](const auto &a, const auto &b) {
+    if (a.first.d_k == Kind::StdString)
     {
-      return A.first.Str < B.first.Str;
+      return a.first.d_str < b.first.d_str;
     }
-    if (!Signed)
+    if (!isSigned)
     {
-      return A.first.Int < B.first.Int;
+      return a.first.d_int < b.first.d_int;
     }
-    return llvm::SignExtend64(A.first.Int, A.first.Bits) < llvm::SignExtend64(B.first.Int, B.first.Bits);
+    return llvm::SignExtend64(a.first.d_int, a.first.d_bits) < llvm::SignExtend64(b.first.d_int, b.first.d_bits);
   };
-  std::stable_sort(Info.Elems.begin(), Info.Elems.end(), Less);
-  Info.Elems.erase(std::unique(Info.Elems.begin(), Info.Elems.end(),
-                               [&](const auto &A, const auto &B) { return !Less(A, B) && !Less(B, A); }),
-                   Info.Elems.end());
+  std::stable_sort(info.d_elems.begin(), info.d_elems.end(), less);
+  info.d_elems.erase(std::unique(info.d_elems.begin(), info.d_elems.end(),
+                                 [&](const auto &a, const auto &b) { return !less(a, b) && !less(b, a); }),
+                     info.d_elems.end());
   return true;
 }
 
 // ----------------------------------------------------------------- consumer
 
-void Consumer::HandleTranslationUnit(ASTContext &Ctx)
+void Consumer::HandleTranslationUnit(ASTContext &ctx)
 {
-  cmf::Folds.clear();
-  if (CI.getDiagnostics().hasErrorOccurred())
+  cmf::folds.clear();
+  if (d_ci.getDiagnostics().hasErrorOccurred())
   {
     return;
   }
-  const TargetInfo &T = Ctx.getTargetInfo();
-  if (T.getPointerWidth(LangAS::Default) != 64 || T.isBigEndian())
+  const TargetInfo &t = ctx.getTargetInfo();
+  if (t.getPointerWidth(LangAS::Default) != 64 || t.isBigEndian())
   {
     return;
   }
-  Collector Col;
-  Col.TraverseDecl(Ctx.getTranslationUnitDecl());
-  for (VarDecl *V : Col.Maps)
+  Collector col;
+  col.TraverseDecl(ctx.getTranslationUnitDecl());
+  for (VarDecl *v : col.d_maps)
   {
-    cmf::MapInfo Info;
-    SourceLocation Loc = V->getLocation();
-    std::string Why = examine(Ctx, Col, V, Info, Loc);
-    if (Why.empty())
+    cmf::MapInfo info;
+    SourceLocation loc = v->getLocation();
+    std::string why = examine(ctx, col, v, info, loc);
+    if (why.empty())
     {
-      cmf::Folds.push_back(std::move(Info));
+      cmf::folds.push_back(std::move(info));
     }
     else
     {
-      remark(Loc, "'" + V->getNameAsString() + "' left alone: " + Why);
+      remark(loc, "'" + v->getNameAsString() + "' left alone: " + why);
     }
   }
 }
 
-void Consumer::remark(SourceLocation L, const std::string &Msg)
+void Consumer::remark(SourceLocation l, const std::string &msg)
 {
-  if (!cmf::Report)
+  if (!cmf::report)
   {
     return;
   }
-  auto &D = CI.getDiagnostics();
-  D.Report(L, D.getCustomDiagID(DiagnosticsEngine::Remark, "const-map-fold: %0")) << Msg;
+  auto &d = d_ci.getDiagnostics();
+  d.Report(l, d.getCustomDiagID(DiagnosticsEngine::Remark, "const-map-fold: %0")) << msg;
 }
 
-std::string Consumer::examine(ASTContext &Ctx, Collector &Col, VarDecl *V, cmf::MapInfo &Info, SourceLocation &Loc)
+std::string Consumer::examine(ASTContext &ctx, Collector &col, VarDecl *v, cmf::MapInfo &info, SourceLocation &loc)
 {
-  QualType MT = V->getType().getCanonicalType();
-  if (!MT.isConstQualified() || MT.isVolatileQualified())
+  QualType mt = v->getType().getCanonicalType();
+  if (!mt.isConstQualified() || mt.isVolatileQualified())
   {
     return "not const";
   }
-  if (V->getTLSKind() != VarDecl::TLS_None)
+  if (v->getTLSKind() != VarDecl::TLS_None)
   {
     return "thread_local";
   }
-  if (V->isInline() || V->isTemplated() || V->getTemplateSpecializationKind() != TSK_Undeclared)
+  if (v->isInline() || v->isTemplated() || v->getTemplateSpecializationKind() != TSK_Undeclared)
   {
     return "inline or template variable, shared with other files";
   }
-  for (const Attr *A : V->attrs())
+  for (const Attr *a : v->attrs())
   {
-    if (!isa<UnusedAttr, UsedAttr>(A))
+    if (!isa<UnusedAttr, UsedAttr>(a))
     {
       return "has an attribute that may affect placement or order";
     }
   }
-  if (!Trust && V->isExternallyVisible())
+  if (!d_trust && v->isExternallyVisible())
   {
     return "visible to other files, which could change an element";
   }
 
-  auto *Map = cast<ClassTemplateSpecializationDecl>(MT->getAsCXXRecordDecl());
-  const TemplateArgumentList &Args = Map->getTemplateArgs();
-  QualType KT = Args[0].getAsType().getCanonicalType();
-  QualType VT = Args[1].getAsType().getCanonicalType();
-  InitReader Reader(Ctx);
-  if (VT.hasQualifiers() || !Reader.supported(KT, true) || !Reader.supported(VT, false))
+  auto *map = cast<ClassTemplateSpecializationDecl>(mt->getAsCXXRecordDecl());
+  const TemplateArgumentList &args = map->getTemplateArgs();
+  QualType kt = args[0].getAsType().getCanonicalType();
+  QualType vt = args[1].getAsType().getCanonicalType();
+  InitReader reader(ctx);
+  if (vt.hasQualifiers() || !reader.supported(kt, true) || !reader.supported(vt, false))
   {
     return "key or value type is not supported yet";
   }
-  if (!comparatorOk(Args[2].getAsType(), KT))
+  if (!comparatorOk(args[2].getAsType(), kt))
   {
     return "comparator is not the built-in std::less<Key>";
   }
-  if (!isStdRecord(Args[3].getAsType(), "allocator"))
+  if (!isStdRecord(args[3].getAsType(), "allocator"))
   {
     return "custom allocator";
   }
-  if (!layout(Ctx, Map, KT, VT, Info))
+  if (!layout(ctx, map, kt, vt, info))
   {
     return "standard library layout is not the libstdc++ one";
   }
-  if (!Reader.readMap(V->getInit(), KT, VT, Info))
+  if (!reader.readMap(v->getInit(), kt, vt, info))
   {
     return "initialiser is not a constant list";
   }
-  if (!Trust)
+  if (!d_trust)
   {
-    ImmutabilityChecker C(Ctx, Col);
-    if (!C.check(V))
+    ImmutabilityChecker c(ctx, col);
+    if (!c.check(v))
     {
-      Loc = C.Where;
+      loc = c.d_where;
       return "cannot prove this use never changes an element";
     }
   }
-  ASTNameGenerator Names(Ctx);
-  Info.Name = Names.getName(V);
-  Info.StaticLocal = V->isStaticLocal();
-  for (const CXXMethodDecl *M : Map->methods())
+  ASTNameGenerator names(ctx);
+  info.d_name = names.getName(v);
+  info.d_staticLocal = v->isStaticLocal();
+  for (const CXXMethodDecl *m : map->methods())
   {
-    if (!M->isConst() || M->getNumParams() != 1)
+    if (!m->isConst() || m->getNumParams() != 1)
     {
       continue;
     }
-    auto O = llvm::StringSwitch<int>(nameOf(M))
+    auto o = llvm::StringSwitch<int>(nameOf(m))
                  .Case("at", int(cmf::Op::At))
                  .Case("find", int(cmf::Op::Find))
                  .Case("count", int(cmf::Op::Count))
                  .Case("contains", int(cmf::Op::Contains))
                  .Default(-1);
-    if (O >= 0)
+    if (o >= 0)
     {
-      Info.Methods[Names.getName(M)] = cmf::Op(O);
+      info.d_methods[names.getName(m)] = cmf::Op(o);
     }
   }
   return "";
 }
 
-bool Consumer::comparatorOk(QualType Cmp, QualType KT)
+bool Consumer::comparatorOk(QualType cmp, QualType kt)
 {
-  auto *R = dyn_cast_or_null<ClassTemplateSpecializationDecl>(Cmp->getAsCXXRecordDecl());
-  if (!isStdRecord(R, "less") || R->getSpecializationKind() != TSK_ImplicitInstantiation ||
-      R->getTemplateArgs()[0].getAsType().getCanonicalType() != KT.getUnqualifiedType())
+  auto *r = dyn_cast_or_null<ClassTemplateSpecializationDecl>(cmp->getAsCXXRecordDecl());
+  if (!isStdRecord(r, "less") || r->getSpecializationKind() != TSK_ImplicitInstantiation ||
+      r->getTemplateArgs()[0].getAsType().getCanonicalType() != kt.getUnqualifiedType())
   {
     return false;
   }
-  if (!KT->isEnumeralType())
+  if (!kt->isEnumeralType())
   {
     return true;
   }
-  for (const CXXMethodDecl *M : R->methods()) // an enum may overload '<'
+  for (const CXXMethodDecl *m : r->methods()) // an enum may overload '<'
   {
-    if (M->getOverloadedOperator() == OO_Call && M->getDefinition())
+    if (m->getOverloadedOperator() == OO_Call && m->getDefinition())
     {
-      if (auto *B = dyn_cast_or_null<CompoundStmt>(M->getDefinition()->getBody()); B && B->size() == 1)
+      if (auto *b = dyn_cast_or_null<CompoundStmt>(m->getDefinition()->getBody()); b && b->size() == 1)
       {
-        if (auto *Ret = dyn_cast<ReturnStmt>(B->body_front()))
+        if (auto *ret = dyn_cast<ReturnStmt>(b->body_front()))
         {
-          return isa<BinaryOperator>(Ret->getRetValue()->IgnoreParenImpCasts());
+          return isa<BinaryOperator>(ret->getRetValue()->IgnoreParenImpCasts());
         }
       }
     }
@@ -920,61 +920,61 @@ bool Consumer::comparatorOk(QualType Cmp, QualType KT)
   return false;
 }
 
-bool Consumer::layout(ASTContext &Ctx, const CXXRecordDecl *Map, QualType KT, QualType VT, cmf::MapInfo &Info)
+bool Consumer::layout(ASTContext &ctx, const CXXRecordDecl *map, QualType kt, QualType vt, cmf::MapInfo &info)
 {
-  bool HasTree = llvm::any_of(Map->fields(), [](const FieldDecl *F) {
-    return F->getName() == "_M_t" && isStdRecord(F->getType(), "_Rb_tree");
+  bool hasTree = llvm::any_of(map->fields(), [](const FieldDecl *f) {
+    return f->getName() == "_M_t" && isStdRecord(f->getType(), "_Rb_tree");
   });
-  if (!HasTree || Ctx.getTypeSizeInChars(Ctx.getRecordType(Map)).getQuantity() != 48)
+  if (!hasTree || ctx.getTypeSizeInChars(ctx.getRecordType(map)).getQuantity() != 48)
   {
     return false;
   }
-  const CXXRecordDecl *Pair = nullptr;
-  for (const Decl *D : Map->decls())
+  const CXXRecordDecl *pair = nullptr;
+  for (const Decl *d : map->decls())
   {
-    if (auto *TD = dyn_cast<TypedefNameDecl>(D); TD && nameOf(TD) == "value_type")
+    if (auto *td = dyn_cast<TypedefNameDecl>(d); td && nameOf(td) == "value_type")
     {
-      Pair = TD->getUnderlyingType()->getAsCXXRecordDecl();
+      pair = td->getUnderlyingType()->getAsCXXRecordDecl();
     }
   }
-  if (!isStdRecord(Pair, "pair") || !Pair->getDefinition())
+  if (!isStdRecord(pair, "pair") || !pair->getDefinition())
   {
     return false;
   }
-  Pair = Pair->getDefinition();
-  const ASTRecordLayout &L = Ctx.getASTRecordLayout(Pair);
-  for (const FieldDecl *F : Pair->fields())
+  pair = pair->getDefinition();
+  const ASTRecordLayout &l = ctx.getASTRecordLayout(pair);
+  for (const FieldDecl *f : pair->fields())
   {
-    unsigned Off = 32 + L.getFieldOffset(F->getFieldIndex()) / 8;
-    (F->getName() == "first" ? Info.KeyOff : Info.ValOff) = Off;
+    unsigned off = 32 + l.getFieldOffset(f->getFieldIndex()) / 8;
+    (f->getName() == "first" ? info.d_keyOff : info.d_valOff) = off;
   }
-  Info.KeySize = Ctx.getTypeSizeInChars(KT).getQuantity();
-  Info.ValSize = Ctx.getTypeSizeInChars(VT).getQuantity();
-  Info.NodeSize = llvm::alignTo(32 + L.getSize().getQuantity(), 8);
+  info.d_keySize = ctx.getTypeSizeInChars(kt).getQuantity();
+  info.d_valSize = ctx.getTypeSizeInChars(vt).getQuantity();
+  info.d_nodeSize = llvm::alignTo(32 + l.getSize().getQuantity(), 8);
   return true;
 }
 
-std::unique_ptr<ASTConsumer> Action::CreateASTConsumer(CompilerInstance &CI, llvm::StringRef)
+std::unique_ptr<ASTConsumer> Action::CreateASTConsumer(CompilerInstance &ci, llvm::StringRef)
 {
-  return std::make_unique<Consumer>(CI, Trust);
+  return std::make_unique<Consumer>(ci, d_trust);
 }
 
-bool Action::ParseArgs(const CompilerInstance &CI, const std::vector<std::string> &Args)
+bool Action::ParseArgs(const CompilerInstance &ci, const std::vector<std::string> &args)
 {
-  for (const std::string &A : Args)
+  for (const std::string &a : args)
   {
-    if (A == "report")
+    if (a == "report")
     {
-      cmf::Report = true;
+      cmf::report = true;
     }
-    else if (A == "trust-const")
+    else if (a == "trust-const")
     {
-      Trust = true;
+      d_trust = true;
     }
     else
     {
-      auto &D = CI.getDiagnostics();
-      D.Report(D.getCustomDiagID(DiagnosticsEngine::Error, "const-map-fold: unknown option '%0'")) << A;
+      auto &d = ci.getDiagnostics();
+      d.Report(d.getCustomDiagID(DiagnosticsEngine::Error, "const-map-fold: unknown option '%0'")) << a;
       return false;
     }
   }
@@ -983,4 +983,4 @@ bool Action::ParseArgs(const CompilerInstance &CI, const std::vector<std::string
 
 } // namespace cmf
 
-static FrontendPluginRegistry::Add<cmf::Action> X("constmapfold", "fold lookups in constant std::map objects");
+static FrontendPluginRegistry::Add<cmf::Action> x("constmapfold", "fold lookups in constant std::map objects");

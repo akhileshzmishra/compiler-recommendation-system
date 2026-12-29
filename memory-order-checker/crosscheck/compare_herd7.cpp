@@ -26,16 +26,16 @@ using mocheck::Order;
 
 namespace {
 
-constexpr std::array store_orders{Order::relaxed, Order::release, Order::seq_cst};
-constexpr std::array load_orders{Order::relaxed, Order::acquire, Order::seq_cst};
+constexpr std::array storeOrders{Order::relaxed, Order::release, Order::seq_cst};
+constexpr std::array loadOrders{Order::relaxed, Order::acquire, Order::seq_cst};
 
 struct Case {
-  std::string pattern;
-  std::string orders;
-  std::string litmus;
-  std::string program;
-  bool ours_fails = false;
-  bool herd7_fails = false;
+  std::string d_pattern;
+  std::string d_orders;
+  std::string d_litmus;
+  std::string d_program;
+  bool d_oursFails = false;
+  bool d_herd7Fails = false;
 };
 
 std::string store(char variable, int value, Order order)
@@ -107,9 +107,9 @@ int main()
 std::vector<Case> all_cases()
 {
   std::vector<Case> cases;
-  for (Order s : store_orders)
+  for (Order s : storeOrders)
   {
-    for (Order l : load_orders)
+    for (Order l : loadOrders)
     {
       cases.push_back({"message_passing", std::format("{} {}", name(s), name(l)),
                        litmus({store('x', 42, Order::relaxed), store('y', 1, s)},
@@ -117,13 +117,13 @@ std::vector<Case> all_cases()
                        message_passing(s, l)});
     }
   }
-  for (Order a : store_orders)
+  for (Order a : storeOrders)
   {
-    for (Order b : load_orders)
+    for (Order b : loadOrders)
     {
-      for (Order c : store_orders)
+      for (Order c : storeOrders)
       {
-        for (Order d : load_orders)
+        for (Order d : loadOrders)
         {
           cases.push_back({"store_buffering", std::format("{} {} {} {}", name(a), name(b), name(c), name(d)),
                            litmus({store('x', 1, a), load("r0", 'y', b)}, {store('y', 1, c), load("r0", 'x', d)},
@@ -139,28 +139,28 @@ std::vector<Case> all_cases()
 bool mocheck_fails(const Case &c)
 {
   using Status = mocheck::CheckResult::Status;
-  const auto r = mocheck::run_genmc(c.program, "t.cpp", mocheck::default_flags("t.cpp"), {});
-  if (r.status == Status::unknown)
+  const auto r = mocheck::run_genmc(c.d_program, "t.cpp", mocheck::default_flags("t.cpp"), {});
+  if (r.d_status == Status::unknown)
   {
-    throw std::runtime_error(r.detail);
+    throw std::runtime_error(r.d_detail);
   }
-  return r.status == Status::fail;
+  return r.d_status == Status::fail;
 }
 
 bool herd7_fails(const Case &c, const fs::path &file, const std::string &herd7, const std::string &lib)
 {
-  std::ofstream(file) << c.litmus;
+  std::ofstream(file) << c.d_litmus;
   const auto run = mocheck::run_process({herd7, "-set-libdir", lib, "-I", lib, "-model", "rc11.cat", file.string()},
                                         std::chrono::seconds(60));
-  if (run.output.contains("Observation t Never"))
+  if (run.d_output.contains("Observation t Never"))
   {
     return false;
   }
-  if (run.output.contains("Observation t Sometimes"))
+  if (run.d_output.contains("Observation t Sometimes"))
   {
     return true;
   }
-  throw std::runtime_error("herd7 gave no answer:\n" + run.output);
+  throw std::runtime_error("herd7 gave no answer:\n" + run.d_output);
 }
 
 } // namespace
@@ -181,8 +181,8 @@ try
   mocheck::parallel_for(cases.size(), std::thread::hardware_concurrency(), [&](std::size_t i) {
     try
     {
-      cases[i].ours_fails = mocheck_fails(cases[i]);
-      cases[i].herd7_fails = herd7_fails(cases[i], dir / std::format("{}.litmus", i), argv[1], argv[2]);
+      cases[i].d_oursFails = mocheck_fails(cases[i]);
+      cases[i].d_herd7Fails = herd7_fails(cases[i], dir / std::format("{}.litmus", i), argv[1], argv[2]);
     }
     catch (const std::exception &e)
     {
@@ -198,29 +198,29 @@ try
     }
   }
 
-  bool all_agree = true;
+  bool allAgree = true;
   for (std::string_view pattern : {"message_passing", "store_buffering"})
   {
-    int total = 0, agree = 0, can_fail = 0;
+    int total = 0, agree = 0, canFail = 0;
     for (const Case &c : cases)
     {
-      if (c.pattern != pattern)
+      if (c.d_pattern != pattern)
       {
         continue;
       }
       ++total;
-      agree += c.ours_fails == c.herd7_fails;
-      can_fail += c.herd7_fails;
-      if (c.ours_fails != c.herd7_fails)
+      agree += c.d_oursFails == c.d_herd7Fails;
+      canFail += c.d_herd7Fails;
+      if (c.d_oursFails != c.d_herd7Fails)
       {
-        std::println("DISAGREE {} {}: mocheck {}, herd7 {}", c.pattern, c.orders, c.ours_fails ? "fails" : "passes",
-                     c.herd7_fails ? "fails" : "passes");
+        std::println("DISAGREE {} {}: mocheck {}, herd7 {}", c.d_pattern, c.d_orders,
+                     c.d_oursFails ? "fails" : "passes", c.d_herd7Fails ? "fails" : "passes");
       }
     }
-    std::println("{}: {} of {} agree, {} can fail", pattern, agree, total, can_fail);
-    all_agree &= agree == total;
+    std::println("{}: {} of {} agree, {} can fail", pattern, agree, total, canFail);
+    allAgree &= agree == total;
   }
-  return !all_agree;
+  return !allAgree;
 }
 catch (const std::exception &e)
 {

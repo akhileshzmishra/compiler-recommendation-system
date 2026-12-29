@@ -10,29 +10,29 @@ namespace mocheck {
 namespace {
 
 // Beyond this many pairs, trying them all costs more than the greedy search.
-constexpr std::size_t max_pairs = 150;
+constexpr std::size_t maxPairs = 150;
 
 } // namespace
 
 FixSearch::Status FixSearch::status(const Change &change)
 {
   {
-    const std::scoped_lock lock(mutex_);
-    if (const auto it = cache_.find(change); it != cache_.end())
+    const std::scoped_lock lock(d_mutex);
+    if (const auto it = d_cache.find(change); it != d_cache.end())
     {
       return it->second;
     }
   }
-  const Status result = check_(rewrite(source_, change)).status;
-  const std::scoped_lock lock(mutex_);
-  cache_.emplace(change, result);
+  const Status result = d_check(rewrite(d_source, change)).d_status;
+  const std::scoped_lock lock(d_mutex);
+  d_cache.emplace(change, result);
   return result;
 }
 
 bool FixSearch::had_unknown() const
 {
-  const std::scoped_lock lock(mutex_);
-  return std::ranges::contains(cache_ | std::views::values, Status::unknown);
+  const std::scoped_lock lock(d_mutex);
+  return std::ranges::contains(d_cache | std::views::values, Status::unknown);
 }
 
 /// Weaken each changed order as far as the program still passes.
@@ -47,7 +47,7 @@ Change FixSearch::lower(Change change)
       change = trial;
       continue;
     }
-    for (const Order order : source_.sites[index].stronger())
+    for (const Order order : d_source.d_sites[index].stronger())
     {
       trial[index] = order;
       if (passes(trial))
@@ -81,9 +81,9 @@ std::vector<Change> FixSearch::fixes_among(const std::vector<Change> &candidates
 std::optional<std::vector<Change>> FixSearch::run()
 {
   Change strongest;
-  for (std::size_t i = 0; i < source_.sites.size(); ++i)
+  for (std::size_t i = 0; i < d_source.d_sites.size(); ++i)
   {
-    if (const auto orders = source_.sites[i].stronger(); !orders.empty())
+    if (const auto orders = d_source.d_sites[i].stronger(); !orders.empty())
     {
       strongest[i] = orders.back();
     }
@@ -114,7 +114,7 @@ std::optional<std::vector<Change>> FixSearch::run()
   {
     return fixes;
   }
-  if (pairs.size() <= max_pairs)
+  if (pairs.size() <= maxPairs)
   {
     if (auto fixes = fixes_among(pairs); !fixes.empty())
     {

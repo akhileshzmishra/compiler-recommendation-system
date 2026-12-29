@@ -24,19 +24,19 @@ enum class Verdict {
 std::string_view name(Verdict verdict);
 
 struct Strengthening {
-  Site site;
-  Order needed;
+  Site d_site;
+  Order d_needed;
 };
 
 using Fix = std::vector<Strengthening>; // changes that are needed together
 
 struct Report {
-  std::string file;
-  Verdict verdict = Verdict::inconclusive;
-  std::string reason;
-  std::optional<Failure> failure;
-  std::vector<Fix> fixes; // alternatives; any one is enough
-  std::vector<std::string> notes;
+  std::string d_file;
+  Verdict d_verdict = Verdict::inconclusive;
+  std::string d_reason;
+  std::optional<Failure> d_failure;
+  std::vector<Fix> d_fixes; // alternatives; any one is enough
+  std::vector<std::string> d_notes;
 };
 
 /// Flags used for every program of this language.

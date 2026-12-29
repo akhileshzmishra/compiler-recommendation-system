@@ -10,24 +10,24 @@ namespace cmf {
 
 class Consumer : public clang::ASTConsumer {
 public:
-  Consumer(clang::CompilerInstance &CI, bool Trust) : CI(CI), Trust(Trust) {}
+  Consumer(clang::CompilerInstance &ci, bool trust) : d_ci(ci), d_trust(trust) {}
 
-  void HandleTranslationUnit(clang::ASTContext &Ctx) override;
+  void HandleTranslationUnit(clang::ASTContext &ctx) override;
 
 private:
-  clang::CompilerInstance &CI;
-  bool Trust;
+  clang::CompilerInstance &d_ci;
+  bool d_trust;
 
-  void remark(clang::SourceLocation L, const std::string &Msg);
+  void remark(clang::SourceLocation l, const std::string &msg);
 
-  std::string examine(clang::ASTContext &Ctx, Collector &Col, clang::VarDecl *V, cmf::MapInfo &Info,
-                      clang::SourceLocation &Loc);
+  std::string examine(clang::ASTContext &ctx, Collector &col, clang::VarDecl *v, cmf::MapInfo &info,
+                      clang::SourceLocation &loc);
 
   // std::less<Key> itself, not specialised, comparing with the built-in '<'.
-  static bool comparatorOk(clang::QualType Cmp, clang::QualType KT);
+  static bool comparatorOk(clang::QualType cmp, clang::QualType kt);
 
-  static bool layout(clang::ASTContext &Ctx, const clang::CXXRecordDecl *Map, clang::QualType KT, clang::QualType VT,
-                     cmf::MapInfo &Info);
+  static bool layout(clang::ASTContext &ctx, const clang::CXXRecordDecl *map, clang::QualType kt, clang::QualType vt,
+                     cmf::MapInfo &info);
 };
 
 } // namespace cmf

@@ -7,30 +7,30 @@ using namespace llvm;
 
 namespace airec {
 
-Function *ObjectFreezer::findInitializer(GlobalVariable *Object)
+Function *ObjectFreezer::findInitializer(GlobalVariable *object)
 {
-  for (Function &StartUp : *Object->getParent())
+  for (Function &startUp : *object->getParent())
   {
-    if (!StartUp.getName().starts_with("_GLOBAL__sub_I"))
+    if (!startUp.getName().starts_with("_GLOBAL__sub_I"))
     {
       continue;
     }
-    for (BasicBlock &Block : StartUp)
+    for (BasicBlock &block : startUp)
     {
-      for (Instruction &Inst : Block)
+      for (Instruction &inst : block)
       {
-        auto *Call = dyn_cast<CallBase>(&Inst);
-        Function *Callee = Call ? Call->getCalledFunction() : nullptr;
-        if (!Callee || !Callee->hasLocalLinkage() || !Callee->hasOneUse() || !Callee->arg_empty() ||
-            Callee->isDeclaration())
+        auto *call = dyn_cast<CallBase>(&inst);
+        Function *callee = call ? call->getCalledFunction() : nullptr;
+        if (!callee || !callee->hasLocalLinkage() || !callee->hasOneUse() || !callee->arg_empty() ||
+            callee->isDeclaration())
         {
           continue;
         }
-        for (User *ObjectUser : Object->users())
+        for (User *objectUser : object->users())
         {
-          if (auto *UserInst = dyn_cast<Instruction>(ObjectUser); UserInst && UserInst->getFunction() == Callee)
+          if (auto *userInst = dyn_cast<Instruction>(objectUser); userInst && userInst->getFunction() == callee)
           {
-            return Callee;
+            return callee;
           }
         }
       }
@@ -41,30 +41,30 @@ Function *ObjectFreezer::findInitializer(GlobalVariable *Object)
 
 std::optional<std::string> ObjectFreezer::evaluateInitializer()
 {
-  const uint64_t MaxSteps = 20000000;
-  IrInterpreter Interpreter(d_module, MaxSteps);
+  const uint64_t maxSteps = 20000000;
+  IrInterpreter interpreter(d_module, maxSteps);
   d_object->removeDeadConstantUsers();
-  d_rootBlock = Interpreter.allowWrites(d_object);
-  if (!Interpreter.run(d_initializer, {}))
+  d_rootBlock = interpreter.allowWrites(d_object);
+  if (!interpreter.run(d_initializer, {}))
   {
-    return "its start-up code could not be evaluated: " + Interpreter.failureReason();
+    return "its start-up code could not be evaluated: " + interpreter.failureReason();
   }
-  d_memory = Interpreter.memory();
-  const std::vector<IrInterpreter::ExitHandler> ExitHandlers = Interpreter.takeExitHandlers();
-  if (ExitHandlers.size() > 1)
+  d_memory = interpreter.memory();
+  const std::vector<IrInterpreter::ExitHandler> exitHandlers = interpreter.takeExitHandlers();
+  if (exitHandlers.size() > 1)
   {
     return "its start-up code sets up more than one object";
   }
-  for (const IrInterpreter::ExitHandler &Handler : ExitHandlers)
+  for (const IrInterpreter::ExitHandler &handler : exitHandlers)
   {
-    if (!(Handler.d_argument == MemoryAddress{d_rootBlock, 0}))
+    if (!(handler.d_argument == MemoryAddress{d_rootBlock, 0}))
     {
       return "its exit code belongs to something else";
     }
-    if (!Interpreter.run(Handler.d_function, {RuntimeValue::fromAddress(Handler.d_argument)}) ||
-        !Interpreter.exitHandlers().empty())
+    if (!interpreter.run(handler.d_function, {RuntimeValue::fromAddress(handler.d_argument)}) ||
+        !interpreter.exitHandlers().empty())
     {
-      return "its destructor does more than free memory: " + Interpreter.failureReason();
+      return "its destructor does more than free memory: " + interpreter.failureReason();
     }
   }
   return std::nullopt;
@@ -72,36 +72,36 @@ std::optional<std::string> ObjectFreezer::evaluateInitializer()
 
 std::optional<std::string> ObjectFreezer::collectReachableBlocks()
 {
-  const uint64_t MaxBytes = 1u << 22;
-  std::vector<int> Pending{d_rootBlock};
+  const uint64_t maxBytes = 1u << 22;
+  std::vector<int> pending{d_rootBlock};
   d_reachableBlocks = {d_rootBlock};
-  while (!Pending.empty())
+  while (!pending.empty())
   {
-    const MemoryBlock &Block = d_memory[Pending.back()];
-    Pending.pop_back();
-    d_reachableBytes += Block.size();
-    for (auto &[Offset, Pointer] : Block.d_pointers)
+    const MemoryBlock &block = d_memory[pending.back()];
+    pending.pop_back();
+    d_reachableBytes += block.size();
+    for (auto &[offset, pointer] : block.d_pointers)
     {
-      const MemoryBlock &Target = d_memory[Pointer.d_block];
-      if (Target.d_kind == MemoryBlock::Kind::Stack || Target.d_isFreed)
+      const MemoryBlock &target = d_memory[pointer.d_block];
+      if (target.d_kind == MemoryBlock::Kind::Stack || target.d_isFreed)
       {
         return "it keeps a pointer to memory that is gone";
       }
-      if (Target.d_kind == MemoryBlock::Kind::Heap && d_reachableBlocks.insert(Pointer.d_block).second)
+      if (target.d_kind == MemoryBlock::Kind::Heap && d_reachableBlocks.insert(pointer.d_block).second)
       {
-        Pending.push_back(Pointer.d_block);
+        pending.push_back(pointer.d_block);
       }
     }
   }
-  for (size_t Index = 0; Index < d_memory.size(); Index++)
+  for (size_t index = 0; index < d_memory.size(); index++)
   {
-    if (d_memory[Index].d_kind == MemoryBlock::Kind::Heap && !d_memory[Index].d_isFreed &&
-        !d_reachableBlocks.count(Index))
+    if (d_memory[index].d_kind == MemoryBlock::Kind::Heap && !d_memory[index].d_isFreed &&
+        !d_reachableBlocks.count(index))
     {
       return "its start-up code leaks memory";
     }
   }
-  if (d_reachableBytes > MaxBytes)
+  if (d_reachableBytes > maxBytes)
   {
     return "it is larger than 4 MB";
   }
@@ -110,110 +110,110 @@ std::optional<std::string> ObjectFreezer::collectReachableBlocks()
 
 void ObjectFreezer::declareNewGlobals()
 {
-  LLVMContext &Context = d_module.getContext();
-  Type *PointerType = PointerType::getUnqual(Context), *ByteType = Type::getInt8Ty(Context);
+  LLVMContext &context = d_module.getContext();
+  Type *pointerType = PointerType::getUnqual(context), *byteType = Type::getInt8Ty(context);
   d_newGlobals.assign(d_memory.size(), nullptr);
   d_newTypes.assign(d_memory.size(), nullptr);
-  for (int Index : d_reachableBlocks)
+  for (int index : d_reachableBlocks)
   {
     // Alternates between plain bytes and pointers.
-    std::vector<Type *> Fields;
-    int64_t Position = 0;
-    const int64_t Size = d_memory[Index].size();
-    for (auto &[Offset, Pointer] : d_memory[Index].d_pointers)
+    std::vector<Type *> fields;
+    int64_t position = 0;
+    const int64_t size = d_memory[index].size();
+    for (auto &[offset, pointer] : d_memory[index].d_pointers)
     {
-      if (Offset > Position)
+      if (offset > position)
       {
-        Fields.push_back(ArrayType::get(ByteType, Offset - Position));
+        fields.push_back(ArrayType::get(byteType, offset - position));
       }
-      Fields.push_back(PointerType);
-      Position = Offset + MemoryBlock::PointerSize;
+      fields.push_back(pointerType);
+      position = offset + MemoryBlock::d_pointerSize;
     }
-    if (Size > Position)
+    if (size > position)
     {
-      Fields.push_back(ArrayType::get(ByteType, Size - Position));
+      fields.push_back(ArrayType::get(byteType, size - position));
     }
-    const bool IsRoot = Index == d_rootBlock;
-    d_newTypes[Index] = StructType::get(Context, Fields, true);
-    d_newGlobals[Index] = new GlobalVariable(d_module, d_newTypes[Index], true, GlobalValue::InternalLinkage, nullptr,
-                                             IsRoot ? "" : d_object->getName() + ".data");
-    d_newGlobals[Index]->setAlignment(IsRoot ? std::max(d_object->getAlign().valueOrOne(), Align(8)) : Align(16));
+    const bool isRoot = index == d_rootBlock;
+    d_newTypes[index] = StructType::get(context, fields, true);
+    d_newGlobals[index] = new GlobalVariable(d_module, d_newTypes[index], true, GlobalValue::InternalLinkage, nullptr,
+                                             isRoot ? "" : d_object->getName() + ".data");
+    d_newGlobals[index]->setAlignment(isRoot ? std::max(d_object->getAlign().valueOrOne(), Align(8)) : Align(16));
   }
 }
 
-Constant *ObjectFreezer::makeInitialValue(int BlockIndex, const std::vector<GlobalVariable *> &GlobalOfBlock) const
+Constant *ObjectFreezer::makeInitialValue(int blockIndex, const std::vector<GlobalVariable *> &globalOfBlock) const
 {
-  LLVMContext &Context = d_module.getContext();
-  const MemoryBlock &Block = d_memory[BlockIndex];
-  std::vector<Constant *> Fields;
-  int64_t Position = 0;
-  auto addBytesUpTo = [&](int64_t End) {
-    if (End > Position)
+  LLVMContext &context = d_module.getContext();
+  const MemoryBlock &block = d_memory[blockIndex];
+  std::vector<Constant *> fields;
+  int64_t position = 0;
+  auto addBytesUpTo = [&](int64_t end) {
+    if (end > position)
     {
-      Fields.push_back(
-          ConstantDataArray::get(Context, ArrayRef<uint8_t>(Block.d_bytes).slice(Position, End - Position)));
+      fields.push_back(
+          ConstantDataArray::get(context, ArrayRef<uint8_t>(block.d_bytes).slice(position, end - position)));
     }
-    Position = End;
+    position = end;
   };
-  for (auto &[Offset, Pointer] : Block.d_pointers)
+  for (auto &[offset, pointer] : block.d_pointers)
   {
-    addBytesUpTo(Offset);
-    Constant *Target = GlobalOfBlock[Pointer.d_block];
-    Constant *Distance = ConstantInt::getSigned(Type::getInt64Ty(Context), Pointer.d_offset);
-    Fields.push_back(ConstantExpr::getGetElementPtr(Type::getInt8Ty(Context), Target, Distance));
-    Position = Offset + MemoryBlock::PointerSize;
+    addBytesUpTo(offset);
+    Constant *target = globalOfBlock[pointer.d_block];
+    Constant *distance = ConstantInt::getSigned(Type::getInt64Ty(context), pointer.d_offset);
+    fields.push_back(ConstantExpr::getGetElementPtr(Type::getInt8Ty(context), target, distance));
+    position = offset + MemoryBlock::d_pointerSize;
   }
-  addBytesUpTo(Block.size());
-  return ConstantStruct::get(d_newTypes[BlockIndex], Fields);
+  addBytesUpTo(block.size());
+  return ConstantStruct::get(d_newTypes[blockIndex], fields);
 }
 
 std::optional<std::string> ObjectFreezer::fillNewGlobals()
 {
-  for (int Index : d_reachableBlocks)
+  for (int index : d_reachableBlocks)
   {
     // Pointers to other globals keep their original target.
-    std::vector<GlobalVariable *> GlobalOfBlock = d_newGlobals;
-    bool HoldsFunctionPointer = false;
-    for (auto &[Offset, Pointer] : d_memory[Index].d_pointers)
+    std::vector<GlobalVariable *> globalOfBlock = d_newGlobals;
+    bool holdsFunctionPointer = false;
+    for (auto &[offset, pointer] : d_memory[index].d_pointers)
     {
-      GlobalVariable *&Target = GlobalOfBlock[Pointer.d_block];
-      if (!Target)
+      GlobalVariable *&target = globalOfBlock[pointer.d_block];
+      if (!target)
       {
-        Target = dyn_cast_or_null<GlobalVariable>(d_memory[Pointer.d_block].d_global);
+        target = dyn_cast_or_null<GlobalVariable>(d_memory[pointer.d_block].d_global);
       }
-      HoldsFunctionPointer |= !Target;
+      holdsFunctionPointer |= !target;
     }
-    if (HoldsFunctionPointer)
+    if (holdsFunctionPointer)
     { // nothing uses the new globals yet, so they can go
-      for (int Declared : d_reachableBlocks)
+      for (int declared : d_reachableBlocks)
       {
-        d_newGlobals[Declared]->dropAllReferences();
+        d_newGlobals[declared]->dropAllReferences();
       }
-      for (int Declared : d_reachableBlocks)
+      for (int declared : d_reachableBlocks)
       {
-        d_newGlobals[Declared]->eraseFromParent();
+        d_newGlobals[declared]->eraseFromParent();
       }
       return "it holds a function pointer";
     }
-    d_newGlobals[Index]->setInitializer(makeInitialValue(Index, GlobalOfBlock));
+    d_newGlobals[index]->setInitializer(makeInitialValue(index, globalOfBlock));
   }
   return std::nullopt;
 }
 
 void ObjectFreezer::collectChangedFunctions()
 {
-  std::vector<User *> Pending(d_object->user_begin(), d_object->user_end());
-  while (!Pending.empty())
+  std::vector<User *> pending(d_object->user_begin(), d_object->user_end());
+  while (!pending.empty())
   {
-    User *Current = Pending.back();
-    Pending.pop_back();
-    if (auto *Inst = dyn_cast<Instruction>(Current))
+    User *current = pending.back();
+    pending.pop_back();
+    if (auto *inst = dyn_cast<Instruction>(current))
     {
-      d_changedFunctions.insert(Inst->getFunction());
+      d_changedFunctions.insert(inst->getFunction());
     }
-    else if (isa<ConstantExpr>(Current))
+    else if (isa<ConstantExpr>(current))
     {
-      Pending.insert(Pending.end(), Current->user_begin(), Current->user_end());
+      pending.insert(pending.end(), current->user_begin(), current->user_end());
     }
   }
   d_changedFunctions.erase(d_initializer);
@@ -221,42 +221,42 @@ void ObjectFreezer::collectChangedFunctions()
 
 void ObjectFreezer::removeInitializer()
 {
-  auto *Call = cast<CallBase>(*d_initializer->user_begin());
-  if (auto *Invoke = dyn_cast<InvokeInst>(Call))
+  auto *call = cast<CallBase>(*d_initializer->user_begin());
+  if (auto *invoke = dyn_cast<InvokeInst>(call))
   {
-    BranchInst::Create(Invoke->getNormalDest(), Invoke->getIterator());
-    Invoke->getUnwindDest()->removePredecessor(Invoke->getParent());
+    BranchInst::Create(invoke->getNormalDest(), invoke->getIterator());
+    invoke->getUnwindDest()->removePredecessor(invoke->getParent());
   }
-  Call->eraseFromParent();
+  call->eraseFromParent();
   d_initializer->eraseFromParent();
 }
 
 ApplyResult ObjectFreezer::run()
 {
-  if (auto Reason = evaluateInitializer())
+  if (auto reason = evaluateInitializer())
   {
-    return ApplyResult::rejected(*Reason);
+    return ApplyResult::rejected(*reason);
   }
-  if (auto Reason = collectReachableBlocks())
+  if (auto reason = collectReachableBlocks())
   {
-    return ApplyResult::rejected(*Reason);
+    return ApplyResult::rejected(*reason);
   }
-  if (auto Reason = ProofUtil::whyMutable(d_object, d_initializer, d_memory, d_rootBlock))
+  if (auto reason = ProofUtil::whyMutable(d_object, d_initializer, d_memory, d_rootBlock))
   {
-    return ApplyResult::rejected("it may change: " + *Reason);
+    return ApplyResult::rejected("it may change: " + *reason);
   }
   declareNewGlobals();
-  if (auto Reason = fillNewGlobals())
+  if (auto reason = fillNewGlobals())
   {
-    return ApplyResult::rejected(*Reason);
+    return ApplyResult::rejected(*reason);
   }
   collectChangedFunctions();
   removeInitializer();
-  const std::string Name = d_object->getName().str();
-  GlobalVariable *Replacement = d_newGlobals[d_rootBlock];
-  d_object->replaceAllUsesWith(Replacement);
+  const std::string name = d_object->getName().str();
+  GlobalVariable *replacement = d_newGlobals[d_rootBlock];
+  d_object->replaceAllUsesWith(replacement);
   d_object->eraseFromParent();
-  Replacement->setName(Name);
+  replacement->setName(name);
   return ApplyResult::applied(std::to_string(d_reachableBytes) + " bytes in " +
                               std::to_string(d_reachableBlocks.size()) + " blocks became constant data");
 }

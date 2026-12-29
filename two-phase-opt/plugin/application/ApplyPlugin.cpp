@@ -6,19 +6,19 @@ using namespace llvm;
 
 extern "C" LLVM_ATTRIBUTE_WEAK PassPluginLibraryInfo llvmGetPassPluginInfo()
 {
-  return {LLVM_PLUGIN_API_VERSION, "airec", "1", [](PassBuilder &PassBuilder) {
-            auto State = std::make_shared<airec::ApplyState>(PassBuilder);
-            PassBuilder.registerPipelineStartEPCallback([State](ModulePassManager &Passes, OptimizationLevel Level) {
-              if (Level != OptimizationLevel::O0)
+  return {LLVM_PLUGIN_API_VERSION, "airec", "1", [](PassBuilder &passBuilder) {
+            auto state = std::make_shared<airec::ApplyState>(passBuilder);
+            passBuilder.registerPipelineStartEPCallback([state](ModulePassManager &passes, OptimizationLevel level) {
+              if (level != OptimizationLevel::O0)
               {
-                Passes.addPass(airec::RecommendationPass(State));
+                passes.addPass(airec::RecommendationPass(state));
               }
             });
-            PassBuilder.registerOptimizerEarlyEPCallback(
-                [State](ModulePassManager &Passes, OptimizationLevel Level, ThinOrFullLTOPhase) {
-                  if (Level != OptimizationLevel::O0)
+            passBuilder.registerOptimizerEarlyEPCallback(
+                [state](ModulePassManager &passes, OptimizationLevel level, ThinOrFullLTOPhase) {
+                  if (level != OptimizationLevel::O0)
                   {
-                    Passes.addPass(airec::FreezePass(State));
+                    passes.addPass(airec::FreezePass(state));
                   }
                 });
           }};

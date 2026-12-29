@@ -11,25 +11,25 @@ namespace cmf {
 enum class Kind { Int, Float, Double, CStr, NullPtr, StdString };
 
 struct Component {
-  Kind K = Kind::Int;
-  unsigned Bits = 0; // Int only
-  uint64_t Int = 0;  // Int: value truncated to Bits. Float/Double: bit pattern.
-  std::string Str;   // CStr / StdString contents
+  Kind d_k = Kind::Int;
+  unsigned d_bits = 0; // Int only
+  uint64_t d_int = 0;  // Int: value truncated to d_bits. Float/Double: bit pattern.
+  std::string d_str;   // CStr / StdString contents
 };
 
 enum class Op { At, Find, Count, Contains };
 
 struct MapInfo {
-  std::string Name; // mangled name of the variable
-  bool StaticLocal = false;
-  unsigned NodeSize = 0;           // sizeof(_Rb_tree_node<value_type>)
-  unsigned KeyOff = 0, ValOff = 0; // offsets inside the node
-  unsigned KeySize = 0, ValSize = 0;
-  std::vector<std::pair<Component, Component>> Elems; // sorted, unique keys
-  std::map<std::string, Op> Methods;                  // mangled member function -> operation
+  std::string d_name; // mangled name of the variable
+  bool d_staticLocal = false;
+  unsigned d_nodeSize = 0;             // sizeof(_Rb_tree_node<value_type>)
+  unsigned d_keyOff = 0, d_valOff = 0; // offsets inside the node
+  unsigned d_keySize = 0, d_valSize = 0;
+  std::vector<std::pair<Component, Component>> d_elems; // sorted, unique keys
+  std::map<std::string, Op> d_methods;                  // mangled member function -> operation
 };
 
-extern std::vector<MapInfo> Folds;
-extern bool Report;
+extern std::vector<MapInfo> folds;
+extern bool report;
 
 } // namespace cmf

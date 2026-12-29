@@ -12,12 +12,12 @@ public:
   PluginUtil() = delete;
 
   // Marks the annotations that carry a recommendation from Clang's AST to LLVM IR.
-  static constexpr llvm::StringLiteral AnnotationPrefix = "airec:";
+  static constexpr llvm::StringLiteral d_annotationPrefix = "airec:";
 
-  static std::optional<std::string> getEnvironment(llvm::StringRef Name);
+  static std::optional<std::string> getEnvironment(llvm::StringRef name);
 
   // Prints "Phase: Message" if AIREC_REPORT is set.
-  static void report(llvm::StringRef Phase, const llvm::Twine &Message);
+  static void report(llvm::StringRef phase, const llvm::Twine &message);
 };
 
 } // namespace airec

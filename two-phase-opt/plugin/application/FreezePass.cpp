@@ -10,52 +10,52 @@ using namespace llvm;
 
 namespace airec {
 
-PreservedAnalyses FreezePass::run(Module &Module, ModuleAnalysisManager &Analyses)
+PreservedAnalyses FreezePass::run(Module &module, ModuleAnalysisManager &analyses)
 {
-  const std::vector<PendingFreeze> PendingFreezes = std::exchange(d_state->d_pendingFreezes, {});
-  if (PendingFreezes.empty())
+  const std::vector<PendingFreeze> pendingFreezes = std::exchange(d_state->d_pendingFreezes, {});
+  if (pendingFreezes.empty())
   {
     return PreservedAnalyses::all();
   }
-  removeFromUsedLists(Module, [&](Constant *Used) {
-    return any_of(PendingFreezes, [&](const PendingFreeze &Pending) { return (Value *)Pending.d_object == Used; });
+  removeFromUsedLists(module, [&](Constant *used) {
+    return any_of(pendingFreezes, [&](const PendingFreeze &pending) { return (Value *)pending.d_object == used; });
   });
-  std::set<Function *> ChangedFunctions;
-  for (const PendingFreeze &Pending : PendingFreezes)
+  std::set<Function *> changedFunctions;
+  for (const PendingFreeze &pending : pendingFreezes)
   {
-    auto *Object = dyn_cast_or_null<GlobalVariable>(Pending.d_object);
-    auto *Initializer = dyn_cast_or_null<Function>(Pending.d_initializer);
-    if (!Object || !Initializer)
+    auto *object = dyn_cast_or_null<GlobalVariable>(pending.d_object);
+    auto *initializer = dyn_cast_or_null<Function>(pending.d_initializer);
+    if (!object || !initializer)
     {
       continue;
     }
-    const std::string Symbol = Object->getName().str();
-    ObjectFreezer Freezer(Object, Initializer);
-    const ApplyResult Result =
-        Initializer->hasOneUse() ? Freezer.run() : ApplyResult::rejected("its start-up code is used twice");
-    if (Result.d_isApplied)
+    const std::string symbol = object->getName().str();
+    ObjectFreezer freezer(object, initializer);
+    const ApplyResult result =
+        initializer->hasOneUse() ? freezer.run() : ApplyResult::rejected("its start-up code is used twice");
+    if (result.d_isApplied)
     {
-      ChangedFunctions.insert(Freezer.changedFunctions().begin(), Freezer.changedFunctions().end());
+      changedFunctions.insert(freezer.changedFunctions().begin(), freezer.changedFunctions().end());
     }
     else
     {
-      Initializer->removeFnAttr(Attribute::NoInline);
+      initializer->removeFnAttr(Attribute::NoInline);
     }
-    ApplyUtil::report(Symbol, "freeze", Result);
+    ApplyUtil::report(symbol, "freeze", result);
   }
-  Analyses.invalidate(Module, PreservedAnalyses::none());
-  auto &FunctionAnalyses = Analyses.getResult<FunctionAnalysisManagerModuleProxy>(Module).getManager();
-  for (Function &Function : Module)
+  analyses.invalidate(module, PreservedAnalyses::none());
+  auto &functionAnalyses = analyses.getResult<FunctionAnalysisManagerModuleProxy>(module).getManager();
+  for (Function &function : module)
   {
-    if (ChangedFunctions.count(&Function) && !Function.isDeclaration())
+    if (changedFunctions.count(&function) && !function.isDeclaration())
     {
-      ApplyUtil::simplify(Function, d_state->d_passBuilder, FunctionAnalyses);
+      ApplyUtil::simplify(function, d_state->d_passBuilder, functionAnalyses);
     }
   }
-  ModulePassManager Cleanup;
-  Cleanup.addPass(GlobalOptPass());
-  Cleanup.addPass(GlobalDCEPass());
-  Cleanup.run(Module, Analyses);
+  ModulePassManager cleanup;
+  cleanup.addPass(GlobalOptPass());
+  cleanup.addPass(GlobalDCEPass());
+  cleanup.run(module, analyses);
   return PreservedAnalyses::none();
 }
 
