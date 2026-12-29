@@ -28,6 +28,10 @@ add_executable(gen_maps tools/gen_maps.cpp)
 foreach(tool clang++-mapfold mapfold_tests fuzz gen_maps)
   target_compile_options(${tool} PRIVATE -Wall -Wextra)
 endforeach()
+# These load the plugin when they run, so building one of them builds the plugin too.
+add_dependencies(clang++-mapfold ConstMapFold)
+add_dependencies(mapfold_tests clang++-mapfold)
+add_dependencies(fuzz clang++-mapfold)
 
 enable_testing()
 include(ProcessorCount)
