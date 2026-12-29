@@ -20,20 +20,20 @@ enum class OpKind { load, store, read_modify_write, unknown };
 
 /// One memory_order_* token in the source file.
 struct Site {
-    std::size_t offset;
-    Order order;
-    std::string op; // name of the enclosing call, empty if there is none
-    int line;
-    std::string text; // the source line, without a trailing comment
-    OpKind kind;
+  std::size_t offset;
+  Order order;
+  std::string op; // name of the enclosing call, empty if there is none
+  int line;
+  std::string text; // the source line, without a trailing comment
+  OpKind kind;
 
-    /// Orders this operation accepts that guarantee more, weakest first.
-    std::vector<Order> stronger() const;
+  /// Orders this operation accepts that guarantee more, weakest first.
+  std::vector<Order> stronger() const;
 };
 
 struct Source {
-    std::string text;
-    std::vector<Site> sites; // by increasing offset
+  std::string text;
+  std::vector<Site> sites; // by increasing offset
 };
 
 /// New orders, keyed by index into Source::sites.
@@ -41,8 +41,7 @@ using Change = std::map<std::size_t, Order>;
 
 /// Use Clang to find every memory_order_* reference written in the main file.
 /// The error is Clang's own message.
-std::expected<Source, std::string> find_sites(const std::filesystem::path &path,
-                                              const std::vector<std::string> &flags);
+std::expected<Source, std::string> find_sites(const std::filesystem::path &path, const std::vector<std::string> &flags);
 
 std::string rewrite(const Source &source, const Change &change);
 

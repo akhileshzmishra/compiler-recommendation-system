@@ -36,8 +36,7 @@ std::string lines(const std::string &text, std::string_view word, int limit) {
 }
 
 int expected_folds(const path &tests, const Job &job) {
-  if (job.file.parent_path() == "rejects")
-    return 0;
+  if (job.file.parent_path() == "rejects") return 0;
   constexpr std::string_view mark = "EXPECT-FOLDS: ";
   std::string text = tools::read_file(tests / job.file);
   size_t at = text.find(mark);
@@ -49,10 +48,8 @@ std::string check(const path &tests, const path &dir, const Job &job) {
   std::string stem = job.file.stem().string();
   std::string base = (dir / (stem + '-' + job.standard + '-' + job.level)).string();
   std::vector<std::string> args = {"-std=" + job.standard, job.level, (tests / job.file).string()};
-  if (stem == "extern_fn")
-    args.push_back((tests / "helper.cpp").string());
-  if (stem == "int_map" || stem == "string_map")
-    args.push_back((tests / "main_stub.cpp").string());
+  if (stem == "extern_fn") args.push_back((tests / "helper.cpp").string());
+  if (stem == "int_map" || stem == "string_map") args.push_back((tests / "main_stub.cpp").string());
 
   auto build = [&](std::string compiler, const std::string &exe) {
     std::vector<std::string> command = {std::move(compiler)};
@@ -69,8 +66,7 @@ std::string check(const path &tests, const path &dir, const Job &job) {
   int plain_code = tools::run({plain}, plain + ".out", plain + ".err");
   int folded_code = tools::run({folded}, folded + ".out", folded + ".err");
   std::string expected = tools::read_file(plain + ".out"), actual = tools::read_file(folded + ".out");
-  if (plain_code != folded_code)
-    return std::format("exit code {} became {}", plain_code, folded_code);
+  if (plain_code != folded_code) return std::format("exit code {} became {}", plain_code, folded_code);
   if (expected != actual) {
     std::istringstream a(expected), b(actual);
     std::string x, y;
@@ -84,8 +80,7 @@ std::string check(const path &tests, const path &dir, const Job &job) {
   }
   std::string log = tools::read_file(folded + ".log");
   int got = tools::count(log, "constant data for"), want = expected_folds(tests, job);
-  if (got != want)
-    return std::format("folded {} maps, expected {}", got, want) + lines(log, "remark", 10);
+  if (got != want) return std::format("folded {} maps, expected {}", got, want) + lines(log, "remark", 10);
   return "";
 }
 
@@ -97,14 +92,12 @@ int main() try {
   std::vector<path> files;
   for (const char *group : {"folds", "rejects"})
     for (const auto &entry : tools::fs::directory_iterator(tests / group))
-      if (entry.path().extension() == ".cpp")
-        files.push_back(path(group) / entry.path().filename());
+      if (entry.path().extension() == ".cpp") files.push_back(path(group) / entry.path().filename());
   std::ranges::sort(files);
   std::vector<Job> jobs;
   for (const path &f : files)
     for (const std::string &s : words(tools::env_or("STDS", "c++23")))
-      for (const std::string &o : words(tools::env_or("OPTS", "-O0 -O1 -O2 -O3")))
-        jobs.push_back({f, s, o});
+      for (const std::string &o : words(tools::env_or("OPTS", "-O0 -O1 -O2 -O3"))) jobs.push_back({f, s, o});
 
   tools::TempDir dir;
   std::vector<std::string> results(jobs.size());
@@ -113,8 +106,7 @@ int main() try {
     std::vector<std::jthread> workers;
     for (unsigned i = 0; i < std::max(1u, std::thread::hardware_concurrency()); ++i)
       workers.emplace_back([&] {
-        for (size_t n; (n = next++) < jobs.size();)
-          try {
+        for (size_t n; (n = next++) < jobs.size();) try {
             results[n] = check(tests, dir.path, jobs[n]);
           } catch (const std::exception &e) {
             results[n] = e.what();

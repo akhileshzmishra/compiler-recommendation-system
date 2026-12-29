@@ -7,8 +7,13 @@
 using namespace llvm;
 
 namespace {
-struct Sym { z3::expr V, P; }; // value and "is poison"
-struct End { z3::expr Cond, UB; std::optional<Sym> Ret; };
+struct Sym {
+  z3::expr V, P;
+}; // value and "is poison"
+struct End {
+  z3::expr Cond, UB;
+  std::optional<Sym> Ret;
+};
 
 struct Exec {
   z3::context &C;
@@ -18,9 +23,16 @@ struct Exec {
   unsigned Rlimit;
   z3::expr T, F;
   Exec(z3::context &C, unsigned R) : C(C), Rlimit(R), T(C.bool_val(true)), F(C.bool_val(false)) {}
-  bool fail(const Twine &S) { if (Why.empty()) Why = S.str(); return false; }
+  bool fail(const Twine &S) {
+    if (Why.empty()) Why = S.str();
+    return false;
+  }
   z3::expr b2bv(z3::expr B) { return z3::ite(B, C.bv_val(1, 1), C.bv_val(0, 1)); }
-  z3::expr num(const APInt &A) { SmallString<32> S; A.toStringUnsigned(S); return C.bv_val(S.c_str(), A.getBitWidth()); }
+  z3::expr num(const APInt &A) {
+    SmallString<32> S;
+    A.toStringUnsigned(S);
+    return C.bv_val(S.c_str(), A.getBitWidth());
+  }
 
   int feasible(const z3::expr &E) { // 1 yes, 0 no, -1 undecided
     z3::solver S(C, "QF_BV");
@@ -30,8 +42,14 @@ struct Exec {
     return R == z3::sat ? 1 : R == z3::unsat ? 0 : -1;
   }
   bool get(std::map<Value *, Sym> &Env, Value *V, std::optional<Sym> &Out) {
-    if (auto *CI = dyn_cast<ConstantInt>(V)) { Out.emplace(Sym{num(CI->getValue()), F}); return true; }
-    if (isa<PoisonValue>(V)) { Out.emplace(Sym{C.bv_val(0, V->getType()->getIntegerBitWidth()), T}); return true; }
+    if (auto *CI = dyn_cast<ConstantInt>(V)) {
+      Out.emplace(Sym{num(CI->getValue()), F});
+      return true;
+    }
+    if (isa<PoisonValue>(V)) {
+      Out.emplace(Sym{C.bv_val(0, V->getType()->getIntegerBitWidth()), T});
+      return true;
+    }
     auto It = Env.find(V);
     if (It == Env.end()) return fail("an unsupported value");
     Out.emplace(It->second);
@@ -44,12 +62,19 @@ struct Exec {
   }
   z3::expr zeros(z3::expr X, unsigned W, bool Lead) {
     z3::expr R = C.bv_val(W, W);
-    for (unsigned I = 0; I < W; I++) { unsigned B = Lead ? I : W - 1 - I; R = z3::ite(X.extract(B, B) == C.bv_val(1, 1), C.bv_val(Lead ? W - 1 - B : B, W), R); }
+    for (unsigned I = 0; I < W; I++) {
+      unsigned B = Lead ? I : W - 1 - I;
+      R = z3::ite(X.extract(B, B) == C.bv_val(1, 1), C.bv_val(Lead ? W - 1 - B : B, W), R);
+    }
     return R;
   }
 
   bool run(Function *Fn) {
-    struct State { BasicBlock *BB, *Prev; std::map<Value *, Sym> Env; z3::expr Cond, UB; };
+    struct State {
+      BasicBlock *BB, *Prev;
+      std::map<Value *, Sym> Env;
+      z3::expr Cond, UB;
+    };
     std::vector<State> Stack;
     State S0{&Fn->getEntryBlock(), nullptr, {}, T, F};
     for (unsigned I = 0; I < Args.size(); I++) S0.Env.insert({Fn->getArg(I), Sym{Args[I], F}});
@@ -66,11 +91,18 @@ struct Exec {
         if (!get(S.Env, P.getIncomingValueForBlock(S.Prev), V)) return false;
         Phis.push_back({&P, *V});
       }
-      auto bind = [&](Value *K, Sym V) { V.V = V.V.simplify(); V.P = V.P.simplify(); S.Env.erase(K); S.Env.insert({K, V}); };
+      auto bind = [&](Value *K, Sym V) {
+        V.V = V.V.simplify();
+        V.P = V.P.simplify();
+        S.Env.erase(K);
+        S.Env.insert({K, V});
+      };
       for (auto &[K, V] : Phis) bind(K, V);
       auto go = [&](BasicBlock *To, z3::expr Cond) {
         State N = S;
-        N.Prev = S.BB; N.BB = To; N.Cond = (S.Cond && Cond).simplify();
+        N.Prev = S.BB;
+        N.BB = To;
+        N.Cond = (S.Cond && Cond).simplify();
         int R = feasible(N.Cond && !N.UB);
         if (R < 0) return fail("the solver could not decide within its limit");
         if (R) Stack.push_back(std::move(N));
@@ -84,13 +116,20 @@ struct Exec {
           Ends.push_back({S.Cond, S.UB, V});
           break;
         }
-        if (isa<UnreachableInst>(I)) { Ends.push_back({S.Cond, T, {}}); break; }
+        if (isa<UnreachableInst>(I)) {
+          Ends.push_back({S.Cond, T, {}});
+          break;
+        }
         std::optional<Sym> A, B, D;
         if (auto *Br = dyn_cast<BranchInst>(&I)) {
-          if (Br->isUnconditional()) { if (!go(Br->getSuccessor(0), T)) return false; break; }
+          if (Br->isUnconditional()) {
+            if (!go(Br->getSuccessor(0), T)) return false;
+            break;
+          }
           if (!get(S.Env, Br->getCondition(), A)) return false;
           S.UB = S.UB || A->P;
-          if (!go(Br->getSuccessor(0), A->V == C.bv_val(1, 1)) || !go(Br->getSuccessor(1), A->V == C.bv_val(0, 1))) return false;
+          if (!go(Br->getSuccessor(0), A->V == C.bv_val(1, 1)) || !go(Br->getSuccessor(1), A->V == C.bv_val(0, 1)))
+            return false;
           // Keep the undefined part so that a candidate cannot hide it.
           Ends.push_back({S.Cond && A->P, T, {}});
           break;
@@ -113,9 +152,11 @@ struct Exec {
           S.UB = S.UB || A->P || A->V != C.bv_val(1, 1);
           continue;
         }
-        if (!I.getType()->isIntegerTy() || I.getType()->getIntegerBitWidth() > 64) return fail(Twine("an unsupported operation (") + I.getOpcodeName() + ")");
+        if (!I.getType()->isIntegerTy() || I.getType()->getIntegerBitWidth() > 64)
+          return fail(Twine("an unsupported operation (") + I.getOpcodeName() + ")");
         for (Value *Op : I.operands())
-          if (!isa<Function>(Op) && !Op->getType()->isIntegerTy()) return fail(Twine("an unsupported operation (") + I.getOpcodeName() + ")");
+          if (!isa<Function>(Op) && !Op->getType()->isIntegerTy())
+            return fail(Twine("an unsupported operation (") + I.getOpcodeName() + ")");
         unsigned W = I.getType()->getIntegerBitWidth();
         if (I.getNumOperands() > 0 && !isa<Function>(I.getOperand(0)) && !get(S.Env, I.getOperand(0), A)) return false;
         if (I.getNumOperands() > 1 && !isa<Function>(I.getOperand(1)) && !get(S.Env, I.getOperand(1), B)) return false;
@@ -123,27 +164,37 @@ struct Exec {
         if (auto *BO = dyn_cast<BinaryOperator>(&I)) {
           z3::expr X = A->V, Y = B->V, R = X, P = A->P || B->P;
           bool NSW = false, NUW = false, Ex = false;
-          if (auto *O = dyn_cast<OverflowingBinaryOperator>(&I)) NSW = O->hasNoSignedWrap(), NUW = O->hasNoUnsignedWrap();
+          if (auto *O = dyn_cast<OverflowingBinaryOperator>(&I))
+            NSW = O->hasNoSignedWrap(), NUW = O->hasNoUnsignedWrap();
           if (auto *E = dyn_cast<PossiblyExactOperator>(&I)) Ex = E->isExact();
           // Overflow is checked by redoing the operation at twice the width.
           auto wide = [&](bool Sg, auto Op) {
             z3::expr XX = Sg ? z3::sext(X, W) : z3::zext(X, W), YY = Sg ? z3::sext(Y, W) : z3::zext(Y, W);
             P = P || Op(XX, YY) != (Sg ? z3::sext(R, W) : z3::zext(R, W));
           };
-          auto wrap = [&](auto Op) { R = Op(X, Y); if (NSW) wide(true, Op); if (NUW) wide(false, Op); };
+          auto wrap = [&](auto Op) {
+            R = Op(X, Y);
+            if (NSW) wide(true, Op);
+            if (NUW) wide(false, Op);
+          };
           switch (BO->getOpcode()) {
           case Instruction::Add: wrap([](z3::expr a, z3::expr b) { return a + b; }); break;
           case Instruction::Sub: wrap([](z3::expr a, z3::expr b) { return a - b; }); break;
           case Instruction::Mul: wrap([](z3::expr a, z3::expr b) { return a * b; }); break;
           case Instruction::And: R = X & Y; break;
-          case Instruction::Or: R = X | Y; if (cast<PossiblyDisjointInst>(I).isDisjoint()) P = P || (X & Y) != C.bv_val(0, W); break;
+          case Instruction::Or:
+            R = X | Y;
+            if (cast<PossiblyDisjointInst>(I).isDisjoint()) P = P || (X & Y) != C.bv_val(0, W);
+            break;
           case Instruction::Xor: R = X ^ Y; break;
           case Instruction::Shl:
-            R = z3::shl(X, Y); P = P || z3::uge(Y, C.bv_val(W, W));
+            R = z3::shl(X, Y);
+            P = P || z3::uge(Y, C.bv_val(W, W));
             if (NSW) P = P || z3::ashr(R, Y) != X;
             if (NUW) P = P || z3::lshr(R, Y) != X;
             break;
-          case Instruction::LShr: case Instruction::AShr:
+          case Instruction::LShr:
+          case Instruction::AShr:
             R = BO->getOpcode() == Instruction::LShr ? z3::lshr(X, Y) : z3::ashr(X, Y);
             P = P || z3::uge(Y, C.bv_val(W, W));
             if (Ex) P = P || z3::shl(R, Y) != X;
@@ -188,7 +239,8 @@ struct Exec {
           bind(&I, {z3::ite(Q, B->V, D->V), A->P || z3::ite(Q, B->P, D->P)});
         } else if (isa<ZExtInst>(I)) {
           unsigned N = A->V.get_sort().bv_size();
-          bind(&I, {z3::zext(A->V, W - N), I.hasNonNeg() ? A->P || A->V.extract(N - 1, N - 1) == C.bv_val(1, 1) : A->P});
+          bind(&I,
+               {z3::zext(A->V, W - N), I.hasNonNeg() ? A->P || A->V.extract(N - 1, N - 1) == C.bv_val(1, 1) : A->P});
         } else if (isa<SExtInst>(I)) {
           bind(&I, {z3::sext(A->V, W - A->V.get_sort().bv_size()), A->P});
         } else if (auto *Tr = dyn_cast<TruncInst>(&I)) {
@@ -199,24 +251,47 @@ struct Exec {
           bind(&I, {R, P});
         } else if (auto *II = dyn_cast<IntrinsicInst>(&I)) {
           auto X = [&] { return A->V; };
-          bool Flag = B && II->arg_size() == 2 && B->V.get_sort().bv_size() == 1 && W != 1 && z3::eq(B->V.simplify(), C.bv_val(1, 1));
-          z3::expr P = A->P || (B ? B->P : F) || (II->arg_size() > 2 && D ? D->P : F), Zero = A->V == C.bv_val(0, A->V.get_sort().bv_size());
+          bool Flag = B && II->arg_size() == 2 && B->V.get_sort().bv_size() == 1 && W != 1 &&
+                      z3::eq(B->V.simplify(), C.bv_val(1, 1));
+          z3::expr P = A->P || (B ? B->P : F) || (II->arg_size() > 2 && D ? D->P : F),
+                   Zero = A->V == C.bv_val(0, A->V.get_sort().bv_size());
           switch (II->getIntrinsicID()) {
           case Intrinsic::ctpop: bind(&I, {popcount(X(), W), P}); break;
-          case Intrinsic::ctlz: case Intrinsic::cttz: bind(&I, {zeros(X(), W, II->getIntrinsicID() == Intrinsic::ctlz), Flag ? P || Zero : P}); break;
+          case Intrinsic::ctlz:
+          case Intrinsic::cttz:
+            bind(&I, {zeros(X(), W, II->getIntrinsicID() == Intrinsic::ctlz), Flag ? P || Zero : P});
+            break;
           case Intrinsic::umin: bind(&I, {z3::ite(z3::ult(X(), B->V), X(), B->V), P}); break;
           case Intrinsic::umax: bind(&I, {z3::ite(z3::ugt(X(), B->V), X(), B->V), P}); break;
           case Intrinsic::smin: bind(&I, {z3::ite(X() < B->V, X(), B->V), P}); break;
           case Intrinsic::smax: bind(&I, {z3::ite(X() > B->V, X(), B->V), P}); break;
-          case Intrinsic::abs: bind(&I, {z3::ite(X() < C.bv_val(0, W), -X(), X()), Flag ? P || X() == num(APInt::getSignedMinValue(W)) : P}); break;
-          case Intrinsic::bitreverse: { z3::expr R = X().extract(0, 0); for (unsigned K = 1; K < W; K++) R = z3::concat(R, X().extract(K, K)); bind(&I, {R, P}); break; }
-          case Intrinsic::bswap: { z3::expr R = X().extract(7, 0); for (unsigned K = 8; K < W; K += 8) R = z3::concat(R, X().extract(K + 7, K)); bind(&I, {R, P}); break; }
-          case Intrinsic::uadd_sat: bind(&I, {z3::ite(z3::ult(X() + B->V, X()), num(APInt::getAllOnes(W)), X() + B->V), P}); break;
+          case Intrinsic::abs:
+            bind(&I,
+                 {z3::ite(X() < C.bv_val(0, W), -X(), X()), Flag ? P || X() == num(APInt::getSignedMinValue(W)) : P});
+            break;
+          case Intrinsic::bitreverse: {
+            z3::expr R = X().extract(0, 0);
+            for (unsigned K = 1; K < W; K++) R = z3::concat(R, X().extract(K, K));
+            bind(&I, {R, P});
+            break;
+          }
+          case Intrinsic::bswap: {
+            z3::expr R = X().extract(7, 0);
+            for (unsigned K = 8; K < W; K += 8) R = z3::concat(R, X().extract(K + 7, K));
+            bind(&I, {R, P});
+            break;
+          }
+          case Intrinsic::uadd_sat:
+            bind(&I, {z3::ite(z3::ult(X() + B->V, X()), num(APInt::getAllOnes(W)), X() + B->V), P});
+            break;
           case Intrinsic::usub_sat: bind(&I, {z3::ite(z3::ult(X(), B->V), C.bv_val(0, W), X() - B->V), P}); break;
-          case Intrinsic::fshl: case Intrinsic::fshr: {
+          case Intrinsic::fshl:
+          case Intrinsic::fshr: {
             z3::expr K = z3::urem(D->V, C.bv_val(W, W)), Z = C.bv_val(0, W), N = C.bv_val(W, W) - K;
-            bind(&I, {II->getIntrinsicID() == Intrinsic::fshl ? z3::ite(K == Z, X(), z3::shl(X(), K) | z3::lshr(B->V, N))
-                                                             : z3::ite(K == Z, B->V, z3::lshr(B->V, K) | z3::shl(X(), N)), P});
+            bind(&I,
+                 {II->getIntrinsicID() == Intrinsic::fshl ? z3::ite(K == Z, X(), z3::shl(X(), K) | z3::lshr(B->V, N))
+                                                          : z3::ite(K == Z, B->V, z3::lshr(B->V, K) | z3::shl(X(), N)),
+                  P});
             break;
           }
           default: return fail("the intrinsic " + II->getCalledFunction()->getName());
@@ -236,7 +311,8 @@ std::optional<std::string> whyNotEquivalent(Function *Src, Function *Tgt) {
     const unsigned Limit = 60000000;
     Exec S(C, Limit), T(C, Limit);
     for (Argument &A : Src->args()) {
-      if (!A.getType()->isIntegerTy() || A.getType()->getIntegerBitWidth() > 64) return "it takes something other than plain integers";
+      if (!A.getType()->isIntegerTy() || A.getType()->getIntegerBitWidth() > 64)
+        return "it takes something other than plain integers";
       if (!A.hasAttribute(Attribute::NoUndef)) return "an argument may be uninitialised";
       S.Args.push_back(C.bv_const(("a" + std::to_string(A.getArgNo())).c_str(), A.getType()->getIntegerBitWidth()));
     }
@@ -250,7 +326,10 @@ std::optional<std::string> whyNotEquivalent(Function *Src, Function *Tgt) {
     auto merge = [&](Exec &E, z3::expr &Ok, z3::expr &Ret) {
       z3::expr Bad = E.F;
       for (End &N : E.Ends) {
-        if (N.Ret) { Ok = Ok || (N.Cond && !N.UB && !N.Ret->P); Ret = z3::ite(N.Cond, N.Ret->V, Ret); }
+        if (N.Ret) {
+          Ok = Ok || (N.Cond && !N.UB && !N.Ret->P);
+          Ret = z3::ite(N.Cond, N.Ret->V, Ret);
+        }
         Bad = Bad || (N.Cond && (N.Ret ? N.UB || N.Ret->P : N.UB));
       }
       Ok = Ok && !Bad;

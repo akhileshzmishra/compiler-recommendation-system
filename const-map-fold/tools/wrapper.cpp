@@ -12,12 +12,9 @@
 int main(int argc, char **argv) {
   using tools::env_or;
   std::string so = env_or("MAPFOLD_SO", (tools::own_directory() / "ConstMapFold.so").string());
-  std::vector<std::string> args = {env_or("CLANGXX", "clang++-20"), "-fplugin=" + so,
-                                   "-fpass-plugin=" + so};
-  if (!env_or("MAPFOLD_REPORT", "").empty())
-    args.push_back("-fplugin-arg-constmapfold-report");
-  if (!env_or("MAPFOLD_TRUST", "").empty())
-    args.push_back("-fplugin-arg-constmapfold-trust-const");
+  std::vector<std::string> args = {env_or("CLANGXX", "clang++-20"), "-fplugin=" + so, "-fpass-plugin=" + so};
+  if (!env_or("MAPFOLD_REPORT", "").empty()) args.push_back("-fplugin-arg-constmapfold-report");
+  if (!env_or("MAPFOLD_TRUST", "").empty()) args.push_back("-fplugin-arg-constmapfold-trust-const");
   args.insert(args.end(), argv + 1, argv + argc);
   execvp(args[0].c_str(), tools::c_argv(args).data());
   std::println(stderr, "clang++-mapfold: cannot run {}: {}", args[0], std::strerror(errno));

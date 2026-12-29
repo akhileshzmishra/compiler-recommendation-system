@@ -32,6 +32,7 @@ inline Comparison both(const fs::path &Source, const TempDir &D, const Env &E, c
   }
   Result X = quiet({A}, {}, 10), Y = quiet({B}, {}, 10);
   if (X.Out != Y.Out || X.Code != Y.Code)
-    return {std::format("OUTPUT CHANGED: '{}' became '{}' (exit {})", X.Out.substr(0, 80), Y.Out.substr(0, 80), Y.Code), Q.Err};
+    return {std::format("OUTPUT CHANGED: '{}' became '{}' (exit {})", X.Out.substr(0, 80), Y.Out.substr(0, 80), Y.Code),
+            Q.Err};
   return {"", Q.Err};
 }

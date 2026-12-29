@@ -7,10 +7,10 @@
 // It knows nothing about containers; only a few library functions by name.
 #include "TwoPhase.h"
 #include "llvm/IR/InstIterator.h"
-#include "llvm/Transforms/Utils/Cloning.h"
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/Operator.h"
+#include "llvm/Transforms/Utils/Cloning.h"
 #include <numeric>
 using namespace llvm;
 
@@ -29,7 +29,11 @@ struct Info {
 
 // Library functions that only read through the listed arguments.
 const std::map<std::string, std::vector<unsigned>> ReadOnly = {
-    {"memcmp", {0, 1}}, {"bcmp", {0, 1}}, {"strlen", {0}}, {"strcmp", {0, 1}}, {"puts", {0}},
+    {"memcmp", {0, 1}},
+    {"bcmp", {0, 1}},
+    {"strlen", {0}},
+    {"strcmp", {0, 1}},
+    {"puts", {0}},
     {"_ZSt11_Hash_bytesPKvmm", {0}},
     {"_ZSt16__ostream_insertIcSt11char_traitsIcEERSt13basic_ostreamIT_T0_ES6_PKS3_l", {1}},
     {"_ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE9_M_appendEPKcm", {1}},
@@ -53,8 +57,7 @@ public:
   bool fail(const Twine &T, Value *V = nullptr) {
     if (Why.empty()) {
       Why = T.str();
-      if (auto *I = dyn_cast_or_null<Instruction>(V))
-        Why += " in " + I->getFunction()->getName().str();
+      if (auto *I = dyn_cast_or_null<Instruction>(V)) Why += " in " + I->getFunction()->getName().str();
     }
     return false;
   }
@@ -64,9 +67,16 @@ public:
     for (const Place &P : S) {
       // Addresses outside the block cannot be used for an access.
       if (!P.Stride && (P.Base < 0 || uint64_t(P.Base) > Mem[P.Block].Data.size())) continue;
-      auto Lo = I.Places.lower_bound({P.Block, INT64_MIN, INT64_MIN}), Hi = I.Places.lower_bound({P.Block + 1, INT64_MIN, INT64_MIN});
-      if (I.Places.count(P) || std::any_of(Lo, Hi, [&](const Place &Q) { return Q.Stride && P.Stride % Q.Stride == 0 && (P.Base - Q.Base) % Q.Stride == 0; })) continue;
-      if (std::distance(Lo, Hi) < 16) { I.Places.insert(P); continue; }
+      auto Lo = I.Places.lower_bound({P.Block, INT64_MIN, INT64_MIN}),
+           Hi = I.Places.lower_bound({P.Block + 1, INT64_MIN, INT64_MIN});
+      if (I.Places.count(P) || std::any_of(Lo, Hi, [&](const Place &Q) {
+            return Q.Stride && P.Stride % Q.Stride == 0 && (P.Base - Q.Base) % Q.Stride == 0;
+          }))
+        continue;
+      if (std::distance(Lo, Hi) < 16) {
+        I.Places.insert(P);
+        continue;
+      }
       // A pointer that steps through the block: keep the step, not each place.
       Place W = P;
       for (auto Q = Lo; Q != Hi; ++Q) W.Stride = std::gcd(std::gcd(W.Stride, Q->Stride), std::abs(Q->Base - W.Base));
@@ -85,8 +95,10 @@ public:
   template <class T> void slots(const Place &P, uint64_t N, T Fn) {
     for (auto &[Off, Tgt] : Mem[P.Block].Ptrs) {
       int64_t D = Off - P.Base; // a read at P.Base + k*Stride overlaps [Off, Off+8)
-      bool Hit = P.Stride == 0 ? D > -8 && D < int64_t(N)
-                               : [&] { int64_t R = ((D % P.Stride) + P.Stride) % P.Stride; return R < int64_t(N) || R > P.Stride - 8; }();
+      bool Hit = P.Stride == 0 ? D > -8 && D < int64_t(N) : [&] {
+        int64_t R = ((D % P.Stride) + P.Stride) % P.Stride;
+        return R < int64_t(N) || R > P.Stride - 8;
+      }();
       if (Hit) Fn(Off, Tgt);
     }
   }
@@ -100,7 +112,9 @@ public:
   }
 
   bool call(CallBase &CB, Use &U, const Info &In) {
-    if (!CB.isArgOperand(&U)) return CB.isBundleOperand(&U) ? isa<AssumeInst>(CB) || fail("passed in an operand bundle", &CB) : fail("called as a function", &CB);
+    if (!CB.isArgOperand(&U))
+      return CB.isBundleOperand(&U) ? isa<AssumeInst>(CB) || fail("passed in an operand bundle", &CB)
+                                    : fail("called as a function", &CB);
     unsigned N = CB.getArgOperandNo(&U);
     Function *F = CB.getCalledFunction();
     if (!F) return fail("passed to a function called through a pointer", &CB);
@@ -115,8 +129,11 @@ public:
       return !Leak || fail("copied together with the pointers inside it", &CB);
     }
     switch (F->getIntrinsicID()) {
-    case Intrinsic::lifetime_start: case Intrinsic::lifetime_end: case Intrinsic::assume:
-    case Intrinsic::dbg_value: case Intrinsic::prefetch: return true;
+    case Intrinsic::lifetime_start:
+    case Intrinsic::lifetime_end:
+    case Intrinsic::assume:
+    case Intrinsic::dbg_value:
+    case Intrinsic::prefetch: return true;
     case Intrinsic::not_intrinsic: break;
     default: return fail("used by " + F->getName(), &CB);
     }
@@ -130,8 +147,10 @@ public:
       return add(&CB, allPointers(), In.Own), true;
     if (auto It = ReadOnly.find(Name); It != ReadOnly.end())
       return is_contained(It->second, N) || fail("changed by " + Name, &CB);
-    if (F->isDeclaration() || F->isVarArg() || N >= F->arg_size()) return fail("passed to " + Name + ", whose code is not visible,", &CB);
-    if (!F->isDefinitionExact() && !F->hasLinkOnceODRLinkage() && !F->hasWeakODRLinkage()) return fail("passed to " + Name + ", which may be replaced,", &CB);
+    if (F->isDeclaration() || F->isVarArg() || N >= F->arg_size())
+      return fail("passed to " + Name + ", whose code is not visible,", &CB);
+    if (!F->isDefinitionExact() && !F->hasLinkOnceODRLinkage() && !F->hasWeakODRLinkage())
+      return fail("passed to " + Name + ", which may be replaced,", &CB);
     if (!F->isDefinitionExact()) Odr.insert(F);
     add(F->getArg(N), In.Places, false);
     Own.insert({&CB, In.Own});
@@ -148,7 +167,8 @@ public:
       if (auto *G = dyn_cast<GEPOperator>(W)) {
         SmallMapVector<Value *, APInt, 4> Vars;
         APInt C(64, 0);
-        if (G->getType()->isVectorTy() || !G->collectOffset(DL, 64, Vars, C)) return fail("unsupported address arithmetic", W);
+        if (G->getType()->isVectorTy() || !G->collectOffset(DL, 64, Vars, C))
+          return fail("unsupported address arithmetic", W);
         int64_t Stride = 0;
         for (auto &KV : Vars) Stride = std::gcd(Stride, std::abs(KV.second.getSExtValue()));
         std::set<Place> S;
@@ -163,7 +183,8 @@ public:
       } else if (auto *P = dyn_cast<PtrToIntOperator>(W)) {
         for (User *X : P->users()) {
           auto *B = dyn_cast<BinaryOperator>(X);
-          bool Diff = B && B->getOpcode() == Instruction::Sub && isa<PtrToIntOperator>(B->getOperand(0)) && isa<PtrToIntOperator>(B->getOperand(1));
+          bool Diff = B && B->getOpcode() == Instruction::Sub && isa<PtrToIntOperator>(B->getOperand(0)) &&
+                      isa<PtrToIntOperator>(B->getOperand(1));
           if (!Diff && !isa<ICmpInst>(X)) return fail("its address is used as a number", X);
         }
       } else if (auto *L = dyn_cast<LoadInst>(W)) {
@@ -173,8 +194,10 @@ public:
         uint64_t N = DL.getTypeStoreSize(L->getType());
         for (const Place &P : In.Places)
           slots(P, N, [&](int64_t, Ptr T) {
-            if (!L->getType()->isPointerTy()) Partial = true;
-            else if (ours(T.Block)) S.insert({T.Block, T.Off, 0});
+            if (!L->getType()->isPointerTy())
+              Partial = true;
+            else if (ours(T.Block))
+              S.insert({T.Block, T.Off, 0});
           });
         if (Partial) return fail("a pointer inside it is read as plain data", W);
         if (!S.empty()) add(L, S, In.Own);
@@ -192,7 +215,8 @@ public:
             if (In.Own) return fail("a pointer into it is returned from a function whose address is taken", W);
             continue;
           }
-          if (I.Own || Own.count({CB, true}) || Own.count({CB, false})) add(CB, I.Places, I.Own || Own.count({CB, true}));
+          if (I.Own || Own.count({CB, true}) || Own.count({CB, false}))
+            add(CB, I.Places, I.Own || Own.count({CB, true}));
         }
       } else if (auto *CB = dyn_cast<CallBase>(W)) {
         if (!call(*CB, U, In)) return false;
@@ -228,7 +252,10 @@ std::optional<std::string> whyMutable(GlobalVariable *GV, Function *Init, const 
     Function *C = CloneFunction(O, Map);
     C->setLinkage(GlobalValue::InternalLinkage);
     C->setComdat(nullptr);
-    O->replaceUsesWithIf(C, [](Use &U) { auto *CB = dyn_cast<CallBase>(U.getUser()); return CB && CB->isCallee(&U); });
+    O->replaceUsesWithIf(C, [](Use &U) {
+      auto *CB = dyn_cast<CallBase>(U.getUser());
+      return CB && CB->isCallee(&U);
+    });
   }
   return std::nullopt;
 }

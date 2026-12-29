@@ -21,8 +21,8 @@
 #include "llvm/Transforms/IPO/GlobalOpt.h"
 #include "llvm/Transforms/Utils/BasicBlockUtils.h"
 #include "llvm/Transforms/Utils/Cloning.h"
-#include "llvm/Transforms/Utils/ModuleUtils.h"
 #include "llvm/Transforms/Utils/Local.h"
+#include "llvm/Transforms/Utils/ModuleUtils.h"
 using namespace llvm;
 
 namespace {
@@ -32,7 +32,9 @@ void say(const Twine &What, StringRef Sym, const Twine &Msg) {
   if (On) errs() << "apply: " << What << " " << Sym << ": " << Msg << "\n";
 }
 
-struct Freeze { WeakTrackingVH GV, Init; };
+struct Freeze {
+  WeakTrackingVH GV, Init;
+};
 struct State {
   PassBuilder &PB;
   std::vector<Freeze> Freezes;
@@ -57,9 +59,14 @@ Function *scratch(State &S, Function *F, FunctionAnalysisManager &FAM) {
     for (BasicBlock &B : *C)
       for (Instruction &I : B)
         if (auto *CB = dyn_cast<CallBase>(&I))
-          if (Function *T = CB->getCalledFunction(); T && !T->isDeclaration() && !T->isInterposable() && T != F && T != C) Calls.push_back(CB);
+          if (Function *T = CB->getCalledFunction();
+              T && !T->isDeclaration() && !T->isInterposable() && T != F && T != C)
+            Calls.push_back(CB);
     if (Calls.empty() || Calls.size() > 200) break;
-    for (CallBase *CB : Calls) { InlineFunctionInfo IFI; InlineFunction(*CB, IFI); }
+    for (CallBase *CB : Calls) {
+      InlineFunctionInfo IFI;
+      InlineFunction(*CB, IFI);
+    }
   }
   simplify(S, *C, FAM);
   return C;
@@ -83,18 +90,28 @@ double cost(Function &F, FunctionAnalysisManager &FAM) {
     }
   return Sum;
 }
-std::string num(double D) { std::string S; raw_string_ostream(S) << format("%.1f", D); return S; }
+std::string num(double D) {
+  std::string S;
+  raw_string_ostream(S) << format("%.1f", D);
+  return S;
+}
 
 // --- table ------------------------------------------------------------------
-std::optional<std::string> table(State &S, Function *F, json::Object &R, FunctionAnalysisManager &FAM, std::string &Done) {
+std::optional<std::string> table(State &S, Function *F, json::Object &R, FunctionAnalysisManager &FAM,
+                                 std::string &Done) {
   auto Lo = R.getInteger("lo"), Hi = R.getInteger("hi");
-  if (F->arg_size() != 1 || !F->getArg(0)->getType()->isIntegerTy() || F->getArg(0)->getType()->getIntegerBitWidth() > 64) return "it does not take exactly one integer";
+  if (F->arg_size() != 1 || !F->getArg(0)->getType()->isIntegerTy() ||
+      F->getArg(0)->getType()->getIntegerBitWidth() > 64)
+    return "it does not take exactly one integer";
   Type *RT = F->getReturnType();
-  if (!(RT->isIntegerTy() && RT->getIntegerBitWidth() <= 64) && !RT->isFloatTy() && !RT->isDoubleTy()) return "its result is not a plain number";
-  if (!Lo || !Hi || *Hi < *Lo || uint64_t(*Hi) - uint64_t(*Lo) >= 65536) return "the range is missing or larger than 65536 values";
+  if (!(RT->isIntegerTy() && RT->getIntegerBitWidth() <= 64) && !RT->isFloatTy() && !RT->isDoubleTy())
+    return "its result is not a plain number";
+  if (!Lo || !Hi || *Hi < *Lo || uint64_t(*Hi) - uint64_t(*Lo) >= 65536)
+    return "the range is missing or larger than 65536 values";
   unsigned W = F->getArg(0)->getType()->getIntegerBitWidth();
   bool Signed = *Lo < 0;
-  if (W < 64 && (Signed ? *Lo < -(int64_t(1) << (W - 1)) || *Hi >= (int64_t(1) << (W - 1)) : uint64_t(*Hi) >> W)) return "the range does not fit the argument type";
+  if (W < 64 && (Signed ? *Lo < -(int64_t(1) << (W - 1)) || *Hi >= (int64_t(1) << (W - 1)) : uint64_t(*Hi) >> W))
+    return "the range does not fit the argument type";
   uint64_t N = *Hi - *Lo + 1;
   Function *C = scratch(S, F, FAM);
   LLVMContext &Ctx = F->getContext();
@@ -105,16 +122,22 @@ std::optional<std::string> table(State &S, Function *F, json::Object &R, Functio
   for (uint64_t I = 0; I < N && Why.empty(); I++) {
     Interp In(*F->getParent(), 200000);
     auto V = In.run(C, {Val::bits(APInt(64, *Lo + I).trunc(W))});
-    if (!V || V->Kind != Val::Bits) { Why = "for input " + std::to_string(*Lo + int64_t(I)) + ": " + (In.Why.empty() ? "the result is undefined" : In.Why); break; }
+    if (!V || V->Kind != Val::Bits) {
+      Why = "for input " + std::to_string(*Lo + int64_t(I)) + ": " +
+            (In.Why.empty() ? "the result is undefined" : In.Why);
+      break;
+    }
     Steps += In.Steps;
     if (Steps > 20000000) Why = "it takes too long to evaluate";
-    Out.push_back(RT->isIntegerTy() ? (Constant *)ConstantInt::get(ET, V->I.zext(ET->getIntegerBitWidth())) : ConstantFP::get(Ctx, APFloat(RT->getFltSemantics(), V->I)));
+    Out.push_back(RT->isIntegerTy() ? (Constant *)ConstantInt::get(ET, V->I.zext(ET->getIntegerBitWidth()))
+                                    : ConstantFP::get(Ctx, APFloat(RT->getFltSemantics(), V->I)));
   }
   drop(C, FAM);
   if (!Why.empty()) return Why;
   if (Steps / N < 12) return "not worth it, the function runs only " + std::to_string(Steps / N) + " instructions";
   auto *AT = ArrayType::get(ET, N);
-  auto *T = new GlobalVariable(*F->getParent(), AT, true, GlobalValue::PrivateLinkage, ConstantArray::get(AT, Out), "airec.table");
+  auto *T = new GlobalVariable(*F->getParent(), AT, true, GlobalValue::PrivateLinkage, ConstantArray::get(AT, Out),
+                               "airec.table");
   T->setUnnamedAddr(GlobalValue::UnnamedAddr::Global);
   BasicBlock *Old = &F->getEntryBlock();
   // Local variables must stay in the entry block.
@@ -124,23 +147,31 @@ std::optional<std::string> table(State &S, Function *F, json::Object &R, Functio
   IRBuilder<> B(Old);
   Value *Idx = B.CreateSub(F->getArg(0), ConstantInt::get(F->getArg(0)->getType(), *Lo, true));
   bool All = W <= 16 && N == (uint64_t(1) << W);
-  if (All) B.CreateBr(Fast);
-  else B.CreateCondBr(B.CreateICmpULT(Idx, ConstantInt::get(Idx->getType(), N)), Fast, Rest);
+  if (All)
+    B.CreateBr(Fast);
+  else
+    B.CreateCondBr(B.CreateICmpULT(Idx, ConstantInt::get(Idx->getType(), N)), Fast, Rest);
   B.SetInsertPoint(Fast);
   Value *L = B.CreateLoad(ET, B.CreateInBoundsGEP(AT, T, {B.getInt64(0), B.CreateZExtOrTrunc(Idx, B.getInt64Ty())}));
   B.CreateRet(RT->isIntegerTy() ? B.CreateTrunc(L, RT) : L);
   if (All) EliminateUnreachableBlocks(*F);
   F->removeFnAttr(Attribute::Memory);
   FAM.invalidate(*F, PreservedAnalyses::none());
-  Done = std::to_string(N) + " answers computed" + (All ? ", covering every input" : ", other inputs still run the original");
+  Done = std::to_string(N) + " answers computed" +
+         (All ? ", covering every input" : ", other inputs still run the original");
   return std::nullopt;
 }
 
 // --- rewrite ----------------------------------------------------------------
-std::optional<std::string> rewrite(State &S, Function *F, StringRef Sym, json::Object &R, FunctionAnalysisManager &FAM, std::string &Done) {
+std::optional<std::string> rewrite(State &S, Function *F, StringRef Sym, json::Object &R, FunctionAnalysisManager &FAM,
+                                   std::string &Done) {
   if (F->isVarArg()) return "variable arguments";
   Function *C = scratch(S, F, FAM);
-  struct Cleanup { Function *C; FunctionAnalysisManager &FAM; ~Cleanup() { drop(C, FAM); } } Guard{C, FAM};
+  struct Cleanup {
+    Function *C;
+    FunctionAnalysisManager &FAM;
+    ~Cleanup() { drop(C, FAM); }
+  } Guard{C, FAM};
   if (auto Dir = env("AIREC_REWRITE_REQUESTS")) {
     std::error_code EC;
     raw_fd_ostream OS(*Dir + "/" + Sym.str() + ".req.ll", EC);
@@ -159,7 +190,8 @@ std::optional<std::string> rewrite(State &S, Function *F, StringRef Sym, json::O
   Ctx.setDiscardValueNames(Discard);
   if (!M2) return ("the answer is not valid IR: " + Err.getMessage()).str();
   Function *N = M2->getFunction("candidate");
-  if (!N || N->isDeclaration() || verifyModule(*M2) || !M2->global_empty()) return "the answer does not define a usable @candidate";
+  if (!N || N->isDeclaration() || verifyModule(*M2) || !M2->global_empty())
+    return "the answer does not define a usable @candidate";
   if (N->getFunctionType() != F->getFunctionType()) return "the answer has a different signature";
   for (Function &G : *M2)
     if (&G != N && !G.isIntrinsic()) return "the answer calls or defines other functions";
@@ -176,7 +208,10 @@ std::optional<std::string> rewrite(State &S, Function *F, StringRef Sym, json::O
   New->setAttributes(F->getAttributes());
   simplify(S, *New, FAM);
   double Old = cost(*C, FAM), Now = cost(*New, FAM);
-  if (Now > 0.75 * Old) { drop(New, FAM); return "proven correct, but not clearly cheaper (" + num(Old) + " to " + num(Now) + ")"; }
+  if (Now > 0.75 * Old) {
+    drop(New, FAM);
+    return "proven correct, but not clearly cheaper (" + num(Old) + " to " + num(Now) + ")";
+  }
   auto Link = F->getLinkage();
   auto *CD = F->getComdat();
   F->deleteBody();
@@ -192,17 +227,22 @@ std::optional<std::string> rewrite(State &S, Function *F, StringRef Sym, json::O
 }
 
 // --- specialize -------------------------------------------------------------
-std::optional<std::string> specialize(State &S, Function *F, StringRef Sym, json::Object &R, FunctionAnalysisManager &FAM, std::string &Done) {
+std::optional<std::string> specialize(State &S, Function *F, StringRef Sym, json::Object &R,
+                                      FunctionAnalysisManager &FAM, std::string &Done) {
   auto P = R.getInteger("param"), V = R.getInteger("value");
   if (auto Name = R.getString("param_name"); Name && !Name->empty())
     for (Argument &A : F->args())
       if (A.getName() == *Name) P = A.getArgNo();
-  if (!P || !V || *P < 0 || uint64_t(*P) >= F->arg_size() || !F->getArg(*P)->getType()->isIntegerTy() || F->getArg(*P)->getType()->getIntegerBitWidth() > 64) return "it needs an integer parameter and a value";
+  if (!P || !V || *P < 0 || uint64_t(*P) >= F->arg_size() || !F->getArg(*P)->getType()->isIntegerTy() ||
+      F->getArg(*P)->getType()->getIntegerBitWidth() > 64)
+    return "it needs an integer parameter and a value";
   if (F->isVarArg() || F->hasStructRetAttr()) return "an unsupported signature";
-  for (Argument &A : F->args()) if (A.hasPassPointeeByValueCopyAttr()) return "an unsupported signature";
+  for (Argument &A : F->args())
+    if (A.hasPassPointeeByValueCopyAttr()) return "an unsupported signature";
   Type *T = F->getArg(*P)->getType();
   auto *C = cast<ConstantInt>(ConstantInt::get(T, *V, true));
-  if (T->getIntegerBitWidth() < 64 && C->getSExtValue() != *V && int64_t(C->getZExtValue()) != *V) return "the value does not fit the parameter type";
+  if (T->getIntegerBitWidth() < 64 && C->getSExtValue() != *V && int64_t(C->getZExtValue()) != *V)
+    return "the value does not fit the parameter type";
   // Decide first whether knowing the value helps. Compared before vectorising,
   // so a gain that comes only from vectorising is missed.
   auto judge = [&](bool Known) {
@@ -218,7 +258,8 @@ std::optional<std::string> specialize(State &S, Function *F, StringRef Sym, json
     return D;
   };
   double Was = judge(false), Now = judge(true);
-  if (Now > 0.8 * Was) return "safe, but knowing the value does not help (estimated cost " + num(Was) + " to " + num(Now) + ")";
+  if (Now > 0.8 * Was)
+    return "safe, but knowing the value does not help (estimated cost " + num(Was) + " to " + num(Now) + ")";
   ValueToValueMapTy Map;
   Function *Fast = CloneFunction(F, Map);
   Fast->setLinkage(GlobalValue::InternalLinkage);
@@ -237,8 +278,10 @@ std::optional<std::string> specialize(State &S, Function *F, StringRef Sym, json
   CallInst *Call = B.CreateCall(Fast, Args);
   Call->setCallingConv(F->getCallingConv());
   Call->setAttributes(F->getAttributes().removeFnAttributes(F->getContext()));
-  if (F->getReturnType()->isVoidTy()) B.CreateRetVoid();
-  else B.CreateRet(Call);
+  if (F->getReturnType()->isVoidTy())
+    B.CreateRetVoid();
+  else
+    B.CreateRet(Call);
   FAM.invalidate(*F, PreservedAnalyses::none());
   Done = "fast path added behind a check, estimated cost " + num(Was) + " to " + num(Now);
   return std::nullopt;
@@ -251,7 +294,8 @@ Function *initialiserOf(GlobalVariable *GV) {
     for (BasicBlock &B : F)
       for (Instruction &I : B)
         if (auto *CB = dyn_cast<CallBase>(&I))
-          if (Function *T = CB->getCalledFunction(); T && T->hasLocalLinkage() && T->hasOneUse() && T->arg_empty() && !T->isDeclaration())
+          if (Function *T = CB->getCalledFunction();
+              T && T->hasLocalLinkage() && T->hasOneUse() && T->arg_empty() && !T->isDeclaration())
             for (User *U : GV->users())
               if (auto *UI = dyn_cast<Instruction>(U); UI && UI->getFunction() == T) return T;
   }
@@ -278,13 +322,15 @@ Constant *asConstant(const Block &B, ArrayRef<GlobalVariable *> New, LLVMContext
   for (auto &[O, P] : B.Ptrs) {
     bytes(O);
     Constant *G = New[P.Block] ? New[P.Block] : (Constant *)nullptr;
-    Parts.push_back(ConstantExpr::getGetElementPtr(Type::getInt8Ty(Ctx), G, ConstantInt::getSigned(Type::getInt64Ty(Ctx), P.Off)));
+    Parts.push_back(
+        ConstantExpr::getGetElementPtr(Type::getInt8Ty(Ctx), G, ConstantInt::getSigned(Type::getInt64Ty(Ctx), P.Off)));
     At = O + 8;
   }
   bytes(B.Data.size());
   return ConstantStruct::get(Ty, Parts);
 }
-std::optional<std::string> freeze(GlobalVariable *GV, Function *Init, std::string &Done, std::vector<Function *> &Touched) {
+std::optional<std::string> freeze(GlobalVariable *GV, Function *Init, std::string &Done,
+                                  std::vector<Function *> &Touched) {
   Module &M = *GV->getParent();
   LLVMContext &Ctx = M.getContext();
   Interp In(M, 20000000);
@@ -332,7 +378,8 @@ std::optional<std::string> freeze(GlobalVariable *GV, Function *Init, std::strin
     }
     if (Size > At) E.push_back(ArrayType::get(I8, Size - At));
     Types[B] = StructType::get(Ctx, E, true);
-    New[B] = new GlobalVariable(M, Types[B], true, GlobalValue::InternalLinkage, nullptr, B == Root ? "" : GV->getName() + ".data");
+    New[B] = new GlobalVariable(M, Types[B], true, GlobalValue::InternalLinkage, nullptr,
+                                B == Root ? "" : GV->getName() + ".data");
     New[B]->setAlignment(B == Root ? std::max(GV->getAlign().valueOrOne(), Align(8)) : Align(16));
   }
   for (int B : Live) { // pointers to other globals keep their original target
@@ -341,11 +388,15 @@ std::optional<std::string> freeze(GlobalVariable *GV, Function *Init, std::strin
     bool Fn = false;
     for (auto &[O, P] : Copy.Ptrs) {
       if (Map[P.Block]) continue;
-      if (auto *G = dyn_cast_or_null<GlobalVariable>(After[P.Block].GV)) Map[P.Block] = G;
-      else Fn = true;
+      if (auto *G = dyn_cast_or_null<GlobalVariable>(After[P.Block].GV))
+        Map[P.Block] = G;
+      else
+        Fn = true;
     }
     if (Fn) { // only possible before anything was replaced
-      for (int L : Live) { New[L]->dropAllReferences(); }
+      for (int L : Live) {
+        New[L]->dropAllReferences();
+      }
       for (int L : Live) New[L]->eraseFromParent();
       return "it holds a function pointer";
     }
@@ -355,14 +406,20 @@ std::optional<std::string> freeze(GlobalVariable *GV, Function *Init, std::strin
   for (User *U : GV->users()) {
     std::vector<User *> Q{U};
     while (!Q.empty()) {
-      User *X = Q.back(); Q.pop_back();
-      if (auto *I = dyn_cast<Instruction>(X)) Fs.insert(I->getFunction());
-      else if (isa<ConstantExpr>(X)) for (User *Y : X->users()) Q.push_back(Y);
+      User *X = Q.back();
+      Q.pop_back();
+      if (auto *I = dyn_cast<Instruction>(X))
+        Fs.insert(I->getFunction());
+      else if (isa<ConstantExpr>(X))
+        for (User *Y : X->users()) Q.push_back(Y);
     }
   }
   Fs.erase(Init);
   auto *Call = cast<CallBase>(*Init->user_begin());
-  if (auto *II = dyn_cast<InvokeInst>(Call)) { BranchInst::Create(II->getNormalDest(), II->getIterator()); II->getUnwindDest()->removePredecessor(II->getParent()); }
+  if (auto *II = dyn_cast<InvokeInst>(Call)) {
+    BranchInst::Create(II->getNormalDest(), II->getIterator());
+    II->getUnwindDest()->removePredecessor(II->getParent());
+  }
   Call->eraseFromParent();
   Init->eraseFromParent();
   std::string Name = GV->getName().str();
@@ -390,23 +447,32 @@ struct Early : PassInfoMixin<Early> {
         auto *G = dyn_cast<GlobalValue>(E->getOperand(0)->stripPointerCasts());
         auto *T = dyn_cast<GlobalVariable>(E->getOperand(1)->stripPointerCasts());
         if (T && T->hasInitializer())
-          if (auto *D = dyn_cast<ConstantDataSequential>(T->getInitializer()); D && D->isCString()) Str = D->getAsCString();
-        if (!G || !Str.consume_front("airec:")) { Keep.push_back(E); continue; }
+          if (auto *D = dyn_cast<ConstantDataSequential>(T->getInitializer()); D && D->isCString())
+            Str = D->getAsCString();
+        if (!G || !Str.consume_front("airec:")) {
+          Keep.push_back(E);
+          continue;
+        }
         auto V = json::parse(Str);
-        if (!V) { consumeError(V.takeError()); continue; }
+        if (!V) {
+          consumeError(V.takeError());
+          continue;
+        }
         if (auto *O = V->getAsObject()) Recs.push_back({G, *O});
       }
     if (Ann && !Recs.empty()) {
       Ann->eraseFromParent();
       if (!Keep.empty()) {
         auto *AT = ArrayType::get(Keep[0]->getType(), Keep.size());
-        auto *N = new GlobalVariable(M, AT, false, GlobalValue::AppendingLinkage, ConstantArray::get(AT, Keep), "llvm.global.annotations");
+        auto *N = new GlobalVariable(M, AT, false, GlobalValue::AppendingLinkage, ConstantArray::get(AT, Keep),
+                                     "llvm.global.annotations");
         N->setSection("llvm.metadata");
       }
     }
     if (env("AIREC_TRY_ALL"))
       for (GlobalVariable &G : M.globals())
-        if (G.hasLocalLinkage() && !G.isConstant() && initialiserOf(&G)) Recs.push_back({&G, json::Object{{"kind", "freeze"}}});
+        if (G.hasLocalLinkage() && !G.isConstant() && initialiserOf(&G))
+          Recs.push_back({&G, json::Object{{"kind", "freeze"}}});
     if (Recs.empty()) return PreservedAnalyses::all();
     auto &FAM = MAM.getResult<FunctionAnalysisManagerModuleProxy>(M).getManager();
     std::set<GlobalValue *> Seen;
@@ -415,13 +481,21 @@ struct Early : PassInfoMixin<Early> {
       auto *F = dyn_cast<Function>(G);
       auto *GV = dyn_cast<GlobalVariable>(G);
       std::optional<std::string> Why;
-      if (!Seen.insert(G).second) Why = "only one recommendation per symbol is supported";
-      else if (F && F->isInterposable()) Why = "another file may replace this function";
-      else if (Kind == "freeze" && GV) { Why = planFreeze(*S, GV); if (!Why) continue; }
-      else if (Kind == "table" && F) Why = table(*S, F, R, FAM, Done);
-      else if (Kind == "rewrite" && F) Why = rewrite(*S, F, Sym, R, FAM, Done);
-      else if (Kind == "specialize" && F) Why = specialize(*S, F, Sym, R, FAM, Done);
-      else Why = "this kind of recommendation is not known here";
+      if (!Seen.insert(G).second)
+        Why = "only one recommendation per symbol is supported";
+      else if (F && F->isInterposable())
+        Why = "another file may replace this function";
+      else if (Kind == "freeze" && GV) {
+        Why = planFreeze(*S, GV);
+        if (!Why) continue;
+      } else if (Kind == "table" && F)
+        Why = table(*S, F, R, FAM, Done);
+      else if (Kind == "rewrite" && F)
+        Why = rewrite(*S, F, Sym, R, FAM, Done);
+      else if (Kind == "specialize" && F)
+        Why = specialize(*S, F, Sym, R, FAM, Done);
+      else
+        Why = "this kind of recommendation is not known here";
       say(Why ? "rejected" : "applied", Sym, Twine(Kind) + ", " + (Why ? *Why : Done));
     }
     return PreservedAnalyses::none();
@@ -443,9 +517,12 @@ struct Middle : PassInfoMixin<Middle> { // after inlining, before vectorising
       if (!GV || !Init) continue;
       std::string Sym = GV->getName().str(), Done;
       std::vector<Function *> Touched;
-      std::optional<std::string> Why = Init->hasOneUse() ? freeze(GV, Init, Done, Touched) : "its start-up code is used twice";
-      if (Why) Init->removeFnAttr(Attribute::NoInline);
-      else All.insert(Touched.begin(), Touched.end());
+      std::optional<std::string> Why =
+          Init->hasOneUse() ? freeze(GV, Init, Done, Touched) : "its start-up code is used twice";
+      if (Why)
+        Init->removeFnAttr(Attribute::NoInline);
+      else
+        All.insert(Touched.begin(), Touched.end());
       say(Why ? "rejected" : "applied", Sym, "freeze, " + (Why ? *Why : Done));
     }
     MAM.invalidate(M, PreservedAnalyses::none());
@@ -463,8 +540,12 @@ struct Middle : PassInfoMixin<Middle> { // after inlining, before vectorising
 
 extern "C" LLVM_ATTRIBUTE_WEAK PassPluginLibraryInfo llvmGetPassPluginInfo() {
   return {LLVM_PLUGIN_API_VERSION, "airec", "1", [](PassBuilder &PB) {
-    auto S = std::make_shared<State>(PB);
-    PB.registerPipelineStartEPCallback([S](ModulePassManager &MPM, OptimizationLevel L) { if (L != OptimizationLevel::O0) MPM.addPass(Early(S)); });
-    PB.registerOptimizerEarlyEPCallback([S](ModulePassManager &MPM, OptimizationLevel L, ThinOrFullLTOPhase) { if (L != OptimizationLevel::O0) MPM.addPass(Middle(S)); });
-  }};
+            auto S = std::make_shared<State>(PB);
+            PB.registerPipelineStartEPCallback([S](ModulePassManager &MPM, OptimizationLevel L) {
+              if (L != OptimizationLevel::O0) MPM.addPass(Early(S));
+            });
+            PB.registerOptimizerEarlyEPCallback([S](ModulePassManager &MPM, OptimizationLevel L, ThinOrFullLTOPhase) {
+              if (L != OptimizationLevel::O0) MPM.addPass(Middle(S));
+            });
+          }};
 }

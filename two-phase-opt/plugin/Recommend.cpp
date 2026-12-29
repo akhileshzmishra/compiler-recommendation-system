@@ -28,20 +28,17 @@ class Recommend : public ASTConsumer {
   std::vector<std::pair<const FunctionDecl *, json::Object>> Asked;
 
   void note(llvm::Twine T) {
-    if (Report)
-      llvm::errs() << "recommend: " << T << "\n";
+    if (Report) llvm::errs() << "recommend: " << T << "\n";
   }
 
   void handle(NamedDecl *D) {
     auto &SM = CI.getSourceManager();
-    if (D->isInvalidDecl() || !SM.isInMainFile(SM.getExpansionLoc(D->getLocation())))
-      return;
+    if (D->isInvalidDecl() || !SM.isInMainFile(SM.getExpansionLoc(D->getLocation()))) return;
     auto *FD = dyn_cast<FunctionDecl>(D);
     auto *VD = dyn_cast<VarDecl>(D);
     if (FD ? (!FD->doesThisDeclarationHaveABody() || FD->isDependentContext() ||
               isa<CXXConstructorDecl, CXXDestructorDecl>(FD))
-           : !(VD && VD->hasGlobalStorage() && VD->hasInit() &&
-               !VD->getType()->isDependentType()))
+           : !(VD && VD->hasGlobalStorage() && VD->hasInit() && !VD->getType()->isDependentType()))
       return;
     std::string Sym;
     llvm::raw_string_ostream OS(Sym);
@@ -49,8 +46,7 @@ class Recommend : public ASTConsumer {
       Mangler->mangleName(FD ? GlobalDecl(FD) : GlobalDecl(VD), OS);
     else
       OS << D->getName();
-    StringRef Text = Lexer::getSourceText(
-        CharSourceRange::getTokenRange(D->getSourceRange()), SM, CI.getLangOpts());
+    StringRef Text = Lexer::getSourceText(CharSourceRange::getTokenRange(D->getSourceRange()), SM, CI.getLangOpts());
     std::string Hash = llvm::toHex(llvm::MD5::hash(llvm::arrayRefFromStringRef(Text)), true).substr(0, 12);
     if (Requests) {
       json::Object O{{"symbol", Sym},
@@ -66,8 +62,7 @@ class Recommend : public ASTConsumer {
       Asked.push_back({FD ? FD->getCanonicalDecl() : nullptr, std::move(O)});
     }
     auto It = Recs.find(Sym);
-    if (It == Recs.end())
-      return;
+    if (It == Recs.end()) return;
     for (json::Object &R : It->second) {
       auto H = R.getString("source_hash");
       if (!H || *H != Hash) {
@@ -93,8 +88,7 @@ public:
       Requests = std::make_unique<llvm::raw_fd_ostream>(*P, EC);
     }
     auto P = llvm::sys::Process::GetEnv("AIREC_RECS");
-    if (!P)
-      return;
+    if (!P) return;
     auto Buf = llvm::MemoryBuffer::getFile(*P);
     if (!Buf) {
       note("no recommendation file " + *P);
@@ -108,12 +102,10 @@ public:
     if (auto *A = V->getAsArray())
       for (json::Value &E : *A)
         if (auto *O = E.getAsObject())
-          if (auto S = O->getString("symbol"))
-            Recs[*S].push_back(*O);
+          if (auto S = O->getString("symbol")) Recs[*S].push_back(*O);
   }
   bool HandleTopLevelDecl(DeclGroupRef G) override {
-    for (Decl *D : G)
-      walk(D);
+    for (Decl *D : G) walk(D);
     return true;
   }
   // Member functions defined inside their class do not reach HandleTopLevelDecl.
@@ -134,7 +126,8 @@ public:
       for (unsigned I = 0; I < E->getNumArgs(); I++) {
         Expr::EvalResult R;
         const Expr *A = E->getArg(I);
-        if (A->getType()->isIntegralOrEnumerationType() && !A->isValueDependent() && A->EvaluateAsInt(R, C) && R.Val.getInt().getSignificantBits() <= 64)
+        if (A->getType()->isIntegralOrEnumerationType() && !A->isValueDependent() && A->EvaluateAsInt(R, C) &&
+            R.Val.getInt().getSignificantBits() <= 64)
           ++Seen[F][I][R.Val.getInt().getExtValue()];
       }
       return true;
@@ -160,8 +153,7 @@ public:
   }
   void walk(Decl *D) {
     if (auto *DC = dyn_cast<NamespaceDecl>(D)) {
-      for (Decl *C : DC->decls())
-        walk(C);
+      for (Decl *C : DC->decls()) walk(C);
     } else if (isa<FunctionDecl, VarDecl>(D)) {
       handle(cast<NamedDecl>(D));
     }

@@ -3,8 +3,14 @@
 //   freeze, advice: nothing may be applied, and the output must not change
 #include "compare.h"
 
-struct Job { std::string Kind; size_t Index; std::string Name, Level; };
-struct Verdict { std::string Error, Reason; };
+struct Job {
+  std::string Kind;
+  size_t Index;
+  std::string Name, Level;
+};
+struct Verdict {
+  std::string Error, Reason;
+};
 
 // The last thing the plugin said, without its prefix.
 static std::string lastReason(const std::string &Log) {
@@ -27,15 +33,18 @@ static Verdict check(const Job &J) {
     Expected = SafeCases[J.Index].Applied;
     Source = Cases / (J.Name + ".cpp");
     fs::path A = Cases / (J.Name + ".airec");
-    if (fs::exists(A)) E = {{"AIREC_RECS", (A / "recs.json").string()}, {"AIREC_REWRITE_DIR", A.string()}};
-    else E = {{"AIREC_TRY_ALL", "1"}};
+    if (fs::exists(A))
+      E = {{"AIREC_RECS", (A / "recs.json").string()}, {"AIREC_REWRITE_DIR", A.string()}};
+    else
+      E = {{"AIREC_TRY_ALL", "1"}};
   } else if (J.Kind == "freeze") {
     writeFile(Source, std::string(Includes) + FreezeCases[J.Index].Program);
     E = {{"AIREC_TRY_ALL", "1"}};
   } else {
     const AdviceCase &C = AdviceCases[J.Index];
     writeFile(Source, std::format("{}{}\nint main(){{{}}}\n", Includes, C.Function, C.Main));
-    quiet(withPlugin(BinDir, {"-std=c++23", "-fsyntax-only", Source.string()}), {{"AIREC_REQUESTS", (D / "requests").string()}});
+    quiet(withPlugin(BinDir, {"-std=c++23", "-fsyntax-only", Source.string()}),
+          {{"AIREC_REQUESTS", (D / "requests").string()}});
     json Rec;
     for (json &R : readJsonLines(D / "requests"))
       if (R["name"] == "f") {
@@ -50,7 +59,8 @@ static Verdict check(const Job &J) {
   }
   Comparison R = both(Source, D, E, J.Level);
   if (R.Error.empty() && R.applied() != Expected)
-    R.Error = J.Kind == "safe" ? std::format("applied {}, expected {}\n{}", R.applied(), Expected, R.Log) : "ACCEPTED: " + R.Log;
+    R.Error = J.Kind == "safe" ? std::format("applied {}, expected {}\n{}", R.applied(), Expected, R.Log)
+                               : "ACCEPTED: " + R.Log;
   return {R.Error, lastReason(R.Log)};
 }
 

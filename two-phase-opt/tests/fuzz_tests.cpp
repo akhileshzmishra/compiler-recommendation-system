@@ -27,21 +27,29 @@ template <class F> static void replaceOne(std::string &Text, const char *Pattern
 }
 
 static std::string damage(std::string T, Random &R) {
-  for (int N = R.below(3) == 0 ? 2 : 1; N--;)
-    switch (R.below(5)) {
+  for (int N = R.below(3) == 0 ? 2 : 1; N--;) switch (R.below(5)) {
     case 0:
-      replaceOne(T, "= (add|sub|xor|or|and|lshr|shl|ashr)(?= i32)", [&](const std::string &) {
-        return R.pick({"add", "sub", "xor", "or", "and", "lshr", "shl", "ashr", "mul", "add nsw", "sub nuw", "shl nuw", "lshr exact", "or disjoint"});
-      }, R);
+      replaceOne(
+          T, "= (add|sub|xor|or|and|lshr|shl|ashr)(?= i32)",
+          [&](const std::string &) {
+            return R.pick({"add", "sub", "xor", "or", "and", "lshr", "shl", "ashr", "mul", "add nsw", "sub nuw",
+                           "shl nuw", "lshr exact", "or disjoint"});
+          },
+          R);
       break;
     case 1:
-      replaceOne(T, ", (\\d+)(?=\n)", [&](const std::string &Old) {
-        return std::to_string(std::stoll(Old) + R.pick(std::vector<int>{-1, 1, 2, 16}));
-      }, R);
+      replaceOne(
+          T, ", (\\d+)(?=\n)",
+          [&](const std::string &Old) {
+            return std::to_string(std::stoll(Old) + R.pick(std::vector<int>{-1, 1, 2, 16}));
+          },
+          R);
       break;
     case 2: replaceOne(T, "i1 (true|false)", [&](const std::string &) { return R.pick({"true", "false"}); }, R); break;
     case 3:
-      replaceOne(T, "icmp (\\w+)", [&](const std::string &) { return R.pick({"ult", "ule", "ugt", "uge", "slt", "sgt", "eq", "ne"}); }, R);
+      replaceOne(
+          T, "icmp (\\w+)",
+          [&](const std::string &) { return R.pick({"ult", "ule", "ugt", "uge", "slt", "sgt", "eq", "ne"}); }, R);
       break;
     case 4: {
       std::regex Re("(%\\w+) =");
@@ -68,7 +76,8 @@ static Comparison answers(uint64_t Seed) {
   writeFile(D / "t.cpp", readFile(Cases / "functions.cpp"));
   writeFile(D / "recs.json", json::array({Rec}).dump());
   writeFile(D / File, damage(readFile(Stored / File), R));
-  return both(D / "t.cpp", D, {{"AIREC_RECS", (D / "recs.json").string()}, {"AIREC_REWRITE_DIR", D.Path.string()}}, "-O2");
+  return both(D / "t.cpp", D, {{"AIREC_RECS", (D / "recs.json").string()}, {"AIREC_REWRITE_DIR", D.Path.string()}},
+              "-O2");
 }
 
 static std::string join(const std::vector<std::string> &V) {
@@ -84,7 +93,8 @@ static Comparison containers(uint64_t Seed) {
   std::string ValueType = R.pick({"int", "double", "std::string", "std::vector<int>"});
   std::string Kind = R.pick({"map", "unordered_map", "vector"});
   auto Key = [&](int I) {
-    if (KeyType == "std::string") return std::format("std::string(\"{}{}\")", std::string(R.pick(std::vector<int>{1, 9, 20}), 'k'), I);
+    if (KeyType == "std::string")
+      return std::format("std::string(\"{}{}\")", std::string(R.pick(std::vector<int>{1, 9, 20}), 'k'), I);
     return std::to_string(I * R.pick(std::vector<int>{1, 7, 1001}) - 50);
   };
   auto Value = [&]() -> std::string {
@@ -116,11 +126,13 @@ static Comparison containers(uint64_t Seed) {
     std::shuffle(Keys.begin(), Keys.end(), R.G);
     Keys.resize(std::min<size_t>(Keys.size(), 4));
     Keys.push_back(Key(99));
-    for (auto &K : Keys) Use += std::format("{{auto i=t.find({}); if(i==t.end())puts(\"none\"); else show(i->second);}}", K);
+    for (auto &K : Keys)
+      Use += std::format("{{auto i=t.find({}); if(i==t.end())puts(\"none\"); else show(i->second);}}", K);
     Use += "for(auto&[k,v]:t)show(v); printf(\"%zu\",t.size());";
   }
   TempDir D;
-  writeFile(D / "t.cpp", std::format("{}{}\n__attribute__((noinline)) void show(const {}&x){{{}}}\nint main(){{{}}}\n", Includes, Object, ValueType, Show, Use));
+  writeFile(D / "t.cpp", std::format("{}{}\n__attribute__((noinline)) void show(const {}&x){{{}}}\nint main(){{{}}}\n",
+                                     Includes, Object, ValueType, Show, Use));
   return both(D / "t.cpp", D, {{"AIREC_TRY_ALL", "1"}}, R.pick({"-O1", "-O2", "-O3"}));
 }
 

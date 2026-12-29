@@ -32,8 +32,7 @@ std::vector<int> scattered(size_t n) {
   std::set<int> seen;
   std::vector<int> keys;
   while (keys.size() < n)
-    if (int k = int(uint32_t(rng())); seen.insert(k).second)
-      keys.push_back(k);
+    if (int k = int(uint32_t(rng())); seen.insert(k).second) keys.push_back(k);
   return keys;
 }
 
@@ -42,8 +41,7 @@ std::set<std::string> names(size_t n) {
   std::set<std::string> keys;
   while (keys.size() < n) {
     std::string k(3 + below(18), ' '); // 3 to 20 characters
-    for (char &c : k)
-      c = letters[below(letters.size())];
+    for (char &c : k) c = letters[below(letters.size())];
     keys.insert(k);
   }
   return keys;
@@ -53,8 +51,7 @@ std::set<std::string> names(size_t n) {
 
 int main() {
   std::vector<int> dense(16);
-  for (int i = 0; i < 16; ++i)
-    dense[i] = i;
+  for (int i = 0; i < 16; ++i) dense[i] = i;
   print_map("int", "dense16", dense, show_int);
   print_map("int", "sparse16", scattered(16), show_int);
   const std::vector<int> ints = scattered(256);
