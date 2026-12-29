@@ -14,7 +14,8 @@ struct ClaudeAnswer {
 inline std::string claudeCredentials() {
   auto Clean = [](std::string S) {
     while (!S.empty() && isspace(static_cast<unsigned char>(S.back()))) S.pop_back();
-    if (S.empty() || S.find_first_of("\"\\\r\n") != std::string::npos) throw std::runtime_error("the API credential is empty or malformed");
+    if (S.empty() || S.find_first_of("\"\\\r\n") != std::string::npos)
+      throw std::runtime_error("the API credential is empty or malformed");
     return S;
   };
   if (std::string Key = getenvOr("ANTHROPIC_API_KEY", ""); !Key.empty()) return "x-api-key: " + Clean(Key);
@@ -49,7 +50,8 @@ inline ClaudeAnswer readClaudeStream(const std::string &Stream) {
     } else if (Type == "content_block_delta") {
       if (E["delta"].value("type", "") == "text_delta") A.Text += E["delta"].value("text", "");
     } else if (Type == "message_delta") {
-      if (E["delta"].contains("stop_reason") && E["delta"]["stop_reason"].is_string()) A.StopReason = E["delta"]["stop_reason"];
+      if (E["delta"].contains("stop_reason") && E["delta"]["stop_reason"].is_string())
+        A.StopReason = E["delta"]["stop_reason"];
       if (E.contains("usage")) A.Usage.update(E["usage"]);
     } else if (Type == "message_stop") {
       Finished = true;
@@ -74,17 +76,36 @@ inline ClaudeAnswer askClaude(const std::string &Prompt, const ClaudeOptions &O 
   for (int Try = 0;; Try++) {
     // The credential goes through stdin, because command lines are visible to other users.
     std::string Config = "header = \"" + claudeCredentials() + "\"\n";
-    Result R = run({"curl", "--silent", "--show-error", "--no-buffer", "--config", "-", "--connect-timeout", "30", "--max-time", "3600",
-                    "--header", "content-type: application/json", "--header", "anthropic-version: 2026-10-21",
-                    "--header", "anthropic-beta: server-side-fallback-2026-07-01",
-                    "--data-binary", "@" + (T / "body.json").string(), "--output", (T / "reply").string(),
-                    "--write-out", "%{http_code}", O.Url + "/v1/messages"},
+    Result R = run({"curl",
+                    "--silent",
+                    "--show-error",
+                    "--no-buffer",
+                    "--config",
+                    "-",
+                    "--connect-timeout",
+                    "30",
+                    "--max-time",
+                    "3600",
+                    "--header",
+                    "content-type: application/json",
+                    "--header",
+                    "anthropic-version: 2026-10-21",
+                    "--header",
+                    "anthropic-beta: server-side-fallback-2026-07-01",
+                    "--data-binary",
+                    "@" + (T / "body.json").string(),
+                    "--output",
+                    (T / "reply").string(),
+                    "--write-out",
+                    "%{http_code}",
+                    O.Url + "/v1/messages"},
                    {.Input = Config});
     if (R.Code == 127) throw std::runtime_error("the `curl` program is needed and was not found");
     int Status = atoi(R.Out.c_str());
     if (R.Code == 0 && Status == 200) {
       ClaudeAnswer A = readClaudeStream(readFile(T / "reply"));
-      if (A.StopReason != "end_turn") throw std::runtime_error("the model did not finish its answer (stop reason: " + A.StopReason + ")");
+      if (A.StopReason != "end_turn")
+        throw std::runtime_error("the model did not finish its answer (stop reason: " + A.StopReason + ")");
       return A;
     }
     bool Temporary = Status == 0 || Status == 408 || Status == 409 || Status == 429 || Status >= 500;

@@ -12,7 +12,7 @@ struct Comparison {
   int applied() const {
     int N = 0;
     std::istringstream In(Log);
-    for (std::string L; std::getline(In, L);) N += L.starts_with("phase2: applied");
+    for (std::string L; std::getline(In, L);) N += L.starts_with("apply: applied");
     return N;
   }
 };
@@ -32,6 +32,7 @@ inline Comparison both(const fs::path &Source, const TempDir &D, const Env &E, c
   }
   Result X = quiet({A}, {}, 10), Y = quiet({B}, {}, 10);
   if (X.Out != Y.Out || X.Code != Y.Code)
-    return {std::format("OUTPUT CHANGED: '{}' became '{}' (exit {})", X.Out.substr(0, 80), Y.Out.substr(0, 80), Y.Code), Q.Err};
+    return {std::format("OUTPUT CHANGED: '{}' became '{}' (exit {})", X.Out.substr(0, 80), Y.Out.substr(0, 80), Y.Code),
+            Q.Err};
   return {"", Q.Err};
 }

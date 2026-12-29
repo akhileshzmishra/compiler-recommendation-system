@@ -21,14 +21,24 @@ struct Val {
   llvm::APInt I;
   Ptr P;
   std::vector<Val> Elts;
-  static Val bits(llvm::APInt A) { Val V; V.Kind = Bits; V.I = std::move(A); return V; }
-  static Val ptr(Ptr P) { Val V; V.Kind = Pointer; V.P = P; return V; }
+  static Val bits(llvm::APInt A) {
+    Val V;
+    V.Kind = Bits;
+    V.I = std::move(A);
+    return V;
+  }
+  static Val ptr(Ptr P) {
+    Val V;
+    V.Kind = Pointer;
+    V.P = P;
+    return V;
+  }
 };
 struct Block {
   enum K { Null, Global, Heap, Stack, Func } Kind = Heap;
   std::vector<uint8_t> Data;
-  std::vector<char> Init;       // per byte: 0 = never written
-  std::map<int64_t, Ptr> Ptrs;  // 8-byte slots that hold a non-null pointer
+  std::vector<char> Init;      // per byte: 0 = never written
+  std::map<int64_t, Ptr> Ptrs; // 8-byte slots that hold a non-null pointer
   llvm::GlobalValue *GV = nullptr;
   bool Freed = false, Writable = false;
 };
@@ -68,8 +78,8 @@ private:
 
 // Proves that nothing outside `Init` can write to, free or leak the object in
 // block `Root` or any memory reachable from it. Returns a reason on failure.
-std::optional<std::string> whyMutable(llvm::GlobalVariable *GV, llvm::Function *Init,
-                                      const std::vector<Block> &Mem, int Root);
+std::optional<std::string> whyMutable(llvm::GlobalVariable *GV, llvm::Function *Init, const std::vector<Block> &Mem,
+                                      int Root);
 
 // Proves with Z3 that Tgt may replace Src for every input. Returns a reason on
 // failure; "undecided" is a failure.

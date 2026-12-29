@@ -21,8 +21,9 @@ int main(int, char **Argv) try {
   fs::path Root = AIREC_SOURCE_DIR, Answers = Root / "tests/cases/functions.airec";
   TempDir T;
   const Args Flags{"-std=c++23", "-O2", "-w"}, Plain = Args{clangxx()} + Flags;
-  const Env Stored{{"AIREC_RECS", (Answers / "recs.json").string()}, {"AIREC_PHASE2_DIR", Answers.string()}};
-  const std::string Containers = (Root / "bench/containers_bench.cpp").string(), Functions = (Root / "bench/functions_bench.cpp").string();
+  const Env Stored{{"AIREC_RECS", (Answers / "recs.json").string()}, {"AIREC_REWRITE_DIR", Answers.string()}};
+  const std::string Containers = (Root / "bench/containers_bench.cpp").string(),
+                    Functions = (Root / "bench/functions_bench.cpp").string();
   const Args Library{"-Dmain=other_main", "-c", (Root / "tests/cases/functions.cpp").string(), "-o"};
   must(Plain + Args{Containers, "-o", T / "a0"});
   must(withPlugin(BinDir, Flags + Args{Containers, "-o", T / "a1"}), {{"AIREC_TRY_ALL", "1"}});

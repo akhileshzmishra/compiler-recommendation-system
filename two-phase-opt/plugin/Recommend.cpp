@@ -1,9 +1,9 @@
-// Phase 1: runs on Clang's AST, after semantic analysis and before IR exists.
+// Recommend phase: runs on Clang's AST, after semantic analysis and before IR exists.
 //  - AIREC_REQUESTS=<file>: write one JSON object per function and global
-//    variable, which is what the phase 1 model is shown.
+//    variable, which is what the model is shown.
 //  - AIREC_RECS=<file>: read the model's recommendations and attach each one to
 //    its declaration as an annotate attribute. Clang carries those into IR.
-// Nothing here is trusted later on: phase 2 proves or guards every one.
+// Nothing here is trusted later on: the apply phase proves or guards every one.
 #include "clang/AST/ASTConsumer.h"
 #include "clang/AST/Attr.h"
 #include "clang/AST/Mangle.h"
@@ -28,20 +28,17 @@ class Recommend : public ASTConsumer {
   std::vector<std::pair<const FunctionDecl *, json::Object>> Asked;
 
   void note(llvm::Twine T) {
-    if (Report)
-      llvm::errs() << "phase1: " << T << "\n";
+    if (Report) llvm::errs() << "recommend: " << T << "\n";
   }
 
   void handle(NamedDecl *D) {
     auto &SM = CI.getSourceManager();
-    if (D->isInvalidDecl() || !SM.isInMainFile(SM.getExpansionLoc(D->getLocation())))
-      return;
+    if (D->isInvalidDecl() || !SM.isInMainFile(SM.getExpansionLoc(D->getLocation()))) return;
     auto *FD = dyn_cast<FunctionDecl>(D);
     auto *VD = dyn_cast<VarDecl>(D);
     if (FD ? (!FD->doesThisDeclarationHaveABody() || FD->isDependentContext() ||
               isa<CXXConstructorDecl, CXXDestructorDecl>(FD))
-           : !(VD && VD->hasGlobalStorage() && VD->hasInit() &&
-               !VD->getType()->isDependentType()))
+           : !(VD && VD->hasGlobalStorage() && VD->hasInit() && !VD->getType()->isDependentType()))
       return;
     std::string Sym;
     llvm::raw_string_ostream OS(Sym);
@@ -49,8 +46,7 @@ class Recommend : public ASTConsumer {
       Mangler->mangleName(FD ? GlobalDecl(FD) : GlobalDecl(VD), OS);
     else
       OS << D->getName();
-    StringRef Text = Lexer::getSourceText(
-        CharSourceRange::getTokenRange(D->getSourceRange()), SM, CI.getLangOpts());
+    StringRef Text = Lexer::getSourceText(CharSourceRange::getTokenRange(D->getSourceRange()), SM, CI.getLangOpts());
     std::string Hash = llvm::toHex(llvm::MD5::hash(llvm::arrayRefFromStringRef(Text)), true).substr(0, 12);
     if (Requests) {
       json::Object O{{"symbol", Sym},
@@ -66,8 +62,7 @@ class Recommend : public ASTConsumer {
       Asked.push_back({FD ? FD->getCanonicalDecl() : nullptr, std::move(O)});
     }
     auto It = Recs.find(Sym);
-    if (It == Recs.end())
-      return;
+    if (It == Recs.end()) return;
     for (json::Object &R : It->second) {
       auto H = R.getString("source_hash");
       if (!H || *H != Hash) {
@@ -75,7 +70,7 @@ class Recommend : public ASTConsumer {
         continue;
       }
       json::Object Attached(R);
-      // `this` and split arguments shift positions in the IR, so phase 2 finds the parameter by name.
+      // `this` and split arguments shift positions in the IR, so the apply phase finds the parameter by name.
       if (auto P = R.getInteger("param"); FD && P && *P >= 0 && uint64_t(*P) < FD->getNumParams())
         Attached["param_name"] = FD->getParamDecl(*P)->getName();
       std::string S = "airec:";
@@ -93,8 +88,7 @@ public:
       Requests = std::make_unique<llvm::raw_fd_ostream>(*P, EC);
     }
     auto P = llvm::sys::Process::GetEnv("AIREC_RECS");
-    if (!P)
-      return;
+    if (!P) return;
     auto Buf = llvm::MemoryBuffer::getFile(*P);
     if (!Buf) {
       note("no recommendation file " + *P);
@@ -108,12 +102,10 @@ public:
     if (auto *A = V->getAsArray())
       for (json::Value &E : *A)
         if (auto *O = E.getAsObject())
-          if (auto S = O->getString("symbol"))
-            Recs[*S].push_back(*O);
+          if (auto S = O->getString("symbol")) Recs[*S].push_back(*O);
   }
   bool HandleTopLevelDecl(DeclGroupRef G) override {
-    for (Decl *D : G)
-      walk(D);
+    for (Decl *D : G) walk(D);
     return true;
   }
   // Member functions defined inside their class do not reach HandleTopLevelDecl.
@@ -134,7 +126,8 @@ public:
       for (unsigned I = 0; I < E->getNumArgs(); I++) {
         Expr::EvalResult R;
         const Expr *A = E->getArg(I);
-        if (A->getType()->isIntegralOrEnumerationType() && !A->isValueDependent() && A->EvaluateAsInt(R, C) && R.Val.getInt().getSignificantBits() <= 64)
+        if (A->getType()->isIntegralOrEnumerationType() && !A->isValueDependent() && A->EvaluateAsInt(R, C) &&
+            R.Val.getInt().getSignificantBits() <= 64)
           ++Seen[F][I][R.Val.getInt().getExtValue()];
       }
       return true;
@@ -160,8 +153,7 @@ public:
   }
   void walk(Decl *D) {
     if (auto *DC = dyn_cast<NamespaceDecl>(D)) {
-      for (Decl *C : DC->decls())
-        walk(C);
+      for (Decl *C : DC->decls()) walk(C);
     } else if (isa<FunctionDecl, VarDecl>(D)) {
       handle(cast<NamedDecl>(D));
     }

@@ -20,13 +20,13 @@ struct Component {
 enum class Op { At, Find, Count, Contains };
 
 struct MapInfo {
-  std::string Name;                   // mangled name of the variable
+  std::string Name; // mangled name of the variable
   bool StaticLocal = false;
-  unsigned NodeSize = 0;              // sizeof(_Rb_tree_node<value_type>)
-  unsigned KeyOff = 0, ValOff = 0;    // offsets inside the node
+  unsigned NodeSize = 0;           // sizeof(_Rb_tree_node<value_type>)
+  unsigned KeyOff = 0, ValOff = 0; // offsets inside the node
   unsigned KeySize = 0, ValSize = 0;
   std::vector<std::pair<Component, Component>> Elems; // sorted, unique keys
-  std::map<std::string, Op> Methods;  // mangled member function -> operation
+  std::map<std::string, Op> Methods;                  // mangled member function -> operation
 };
 
 extern std::vector<MapInfo> Folds;

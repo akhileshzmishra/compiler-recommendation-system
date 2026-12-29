@@ -5,7 +5,7 @@ find_package(LLVM REQUIRED CONFIG)
 find_package(Clang REQUIRED CONFIG HINTS ${LLVM_DIR}/../clang)
 set(CMAKE_CXX_STANDARD 17)
 # Clang provides the LLVM and Clang symbols at load time; only Z3 is linked.
-add_library(TwoPhase MODULE plugin/Phase1.cpp plugin/Phase2.cpp plugin/Interp.cpp plugin/Immutable.cpp plugin/Prove.cpp)
+add_library(TwoPhase MODULE plugin/Recommend.cpp plugin/Apply.cpp plugin/Interp.cpp plugin/Immutable.cpp plugin/Prove.cpp)
 target_include_directories(TwoPhase SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS} ${CLANG_INCLUDE_DIRS})
 separate_arguments(DEFS NATIVE_COMMAND ${LLVM_DEFINITIONS})
 target_compile_definitions(TwoPhase PRIVATE ${DEFS})

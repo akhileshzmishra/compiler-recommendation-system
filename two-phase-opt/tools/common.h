@@ -1,6 +1,7 @@
 // Small helpers shared by the command line tools and the tests: files, temporary
 // directories and child processes. POSIX only.
 #pragma once
+#include "nlohmann/json.hpp"
 #include <atomic>
 #include <chrono>
 #include <csignal>
@@ -23,7 +24,6 @@
 #include <thread>
 #include <unistd.h>
 #include <vector>
-#include "nlohmann/json.hpp"
 
 extern char **environ;
 namespace fs = std::filesystem;
@@ -65,7 +65,10 @@ struct TempDir {
     if (!mkdtemp(T.data())) throw std::runtime_error("cannot create a temporary directory");
     Path = T;
   }
-  ~TempDir() { std::error_code E; fs::remove_all(Path, E); }
+  ~TempDir() {
+    std::error_code E;
+    fs::remove_all(Path, E);
+  }
   TempDir(const TempDir &) = delete;
   fs::path operator/(std::string_view Name) const { return Path / Name; }
 };
@@ -76,10 +79,10 @@ struct Result {
 };
 
 struct RunOptions {
-  Env Extra = {};                                // added to the current environment
+  Env Extra = {};                                  // added to the current environment
   std::optional<std::string> Input = std::nullopt; // sent to stdin; otherwise stdin is empty when capturing
-  bool Capture = true;                          // collect stdout and stderr, or pass them through
-  int TimeoutSeconds = 0;                       // 0 waits for ever
+  bool Capture = true;                             // collect stdout and stderr, or pass them through
+  int TimeoutSeconds = 0;                          // 0 waits for ever
 };
 
 inline Result run(const Args &Command, const RunOptions &O = {}) {
@@ -124,7 +127,8 @@ inline Result run(const Args &Command, const RunOptions &O = {}) {
   int Status = 0;
   bool TimedOut = false;
   if (!O.TimeoutSeconds) {
-    while (waitpid(Pid, &Status, 0) < 0 && errno == EINTR) {}
+    while (waitpid(Pid, &Status, 0) < 0 && errno == EINTR) {
+    }
   } else {
     auto End = std::chrono::steady_clock::now() + std::chrono::seconds(O.TimeoutSeconds);
     while (waitpid(Pid, &Status, WNOHANG) == 0) {
@@ -153,8 +157,7 @@ template <class F> auto parallel(size_t N, F Job, unsigned Threads = 4) {
   std::exception_ptr Error;
   std::mutex M;
   auto Work = [&] {
-    for (size_t I; (I = Next++) < N;)
-      try {
+    for (size_t I; (I = Next++) < N;) try {
         Results[I] = Job(I);
       } catch (...) {
         std::lock_guard Lock(M);

@@ -1,0 +1,9 @@
+BasedOnStyle: LLVM
+Standard: Latest
+ColumnLimit: 120
+AllowShortFunctionsOnASingleLine: All
+AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortLoopsOnASingleLine: true
+AllowShortCaseLabelsOnASingleLine: true
+SortIncludes: CaseSensitive
+IncludeBlocks: Preserve

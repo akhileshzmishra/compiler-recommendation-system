@@ -7,10 +7,10 @@
 namespace mocheck {
 
 struct ProcessResult {
-    enum class End { exited, signalled, timed_out, not_started };
-    End end = End::not_started;
-    int code = 0; // exit code, signal number or errno, depending on `end`
-    std::string output;
+  enum class End { exited, signalled, timed_out, not_started };
+  End end = End::not_started;
+  int code = 0; // exit code, signal number or errno, depending on `end`
+  std::string output;
 };
 
 /// Run a program without a shell and collect its stdout and stderr together.
