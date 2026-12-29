@@ -39,5 +39,7 @@ The Makefile runs CMake, so the folder also opens directly in CLion.
     MAPFOLD_REPORT=1 build/const-map-fold/clang++-mapfold -std=c++23 -O2 file.cpp
     build/memory-order-checker/mocheck memory-order-checker/examples/mp_broken_store.cpp
 
+The guide [Using the plugins with Clang and LLVM](docs/using-the-plugins.md) covers loading them yourself, CMake projects and looking at the IR.
+
 None of these needs a model or an API key. The README in each folder covers the rest, including how to connect a model.
 Those READMEs also show how to build one tool on its own; there the programs are in that folder's own `build/`.
