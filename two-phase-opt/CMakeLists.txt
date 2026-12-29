@@ -51,6 +51,10 @@ airec_program(two_phase_tests tests/run_tests.cpp)
 set_target_properties(two_phase_tests PROPERTIES OUTPUT_NAME run_tests)
 airec_program(fuzz_tests tests/fuzz_tests.cpp)
 airec_program(run_bench bench/run_bench.cpp)
+# These load the plugin when they run, so building one of them builds the plugin too.
+foreach(NAME airec-clang++ airec oss two_phase_tests fuzz_tests run_bench)
+  add_dependencies(${NAME} TwoPhase)
+endforeach()
 
 enable_testing()
 # Each test already uses four threads.
