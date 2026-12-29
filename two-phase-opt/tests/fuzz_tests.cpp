@@ -1,5 +1,5 @@
 // Two random tests. fuzz_tests [count] [seed]
-//   answers:    damages correct phase 2 answers at random. Whatever the checker
+//   answers:    damages correct rewrite answers at random. Whatever the checker
 //               accepts must still print the same results.
 //   containers: random contents, types and lookups, frozen and compared.
 #include "compare.h"
@@ -68,7 +68,7 @@ static Comparison answers(uint64_t Seed) {
   writeFile(D / "t.cpp", readFile(Cases / "functions.cpp"));
   writeFile(D / "recs.json", json::array({Rec}).dump());
   writeFile(D / File, damage(readFile(Stored / File), R));
-  return both(D / "t.cpp", D, {{"AIREC_RECS", (D / "recs.json").string()}, {"AIREC_PHASE2_DIR", D.Path.string()}}, "-O2");
+  return both(D / "t.cpp", D, {{"AIREC_RECS", (D / "recs.json").string()}, {"AIREC_REWRITE_DIR", D.Path.string()}}, "-O2");
 }
 
 static std::string join(const std::vector<std::string> &V) {

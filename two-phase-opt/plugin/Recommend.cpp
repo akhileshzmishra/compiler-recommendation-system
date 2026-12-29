@@ -1,9 +1,9 @@
-// Phase 1: runs on Clang's AST, after semantic analysis and before IR exists.
+// Recommend phase: runs on Clang's AST, after semantic analysis and before IR exists.
 //  - AIREC_REQUESTS=<file>: write one JSON object per function and global
-//    variable, which is what the phase 1 model is shown.
+//    variable, which is what the model is shown.
 //  - AIREC_RECS=<file>: read the model's recommendations and attach each one to
 //    its declaration as an annotate attribute. Clang carries those into IR.
-// Nothing here is trusted later on: phase 2 proves or guards every one.
+// Nothing here is trusted later on: the apply phase proves or guards every one.
 #include "clang/AST/ASTConsumer.h"
 #include "clang/AST/Attr.h"
 #include "clang/AST/Mangle.h"
@@ -29,7 +29,7 @@ class Recommend : public ASTConsumer {
 
   void note(llvm::Twine T) {
     if (Report)
-      llvm::errs() << "phase1: " << T << "\n";
+      llvm::errs() << "recommend: " << T << "\n";
   }
 
   void handle(NamedDecl *D) {
@@ -75,7 +75,7 @@ class Recommend : public ASTConsumer {
         continue;
       }
       json::Object Attached(R);
-      // `this` and split arguments shift positions in the IR, so phase 2 finds the parameter by name.
+      // `this` and split arguments shift positions in the IR, so the apply phase finds the parameter by name.
       if (auto P = R.getInteger("param"); FD && P && *P >= 0 && uint64_t(*P) < FD->getNumParams())
         Attached["param_name"] = FD->getParamDecl(*P)->getName();
       std::string S = "airec:";

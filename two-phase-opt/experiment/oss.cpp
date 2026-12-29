@@ -19,7 +19,7 @@ struct Outcome { std::map<std::string, std::string> Applied, Rejected; }; // sym
 static Outcome readReport(const std::string &Log) {
   Outcome O;
   std::istringstream In(Log);
-  static const std::regex Line("phase2: (applied|rejected) ([^:]+): (.*)"), Stale("phase1: ([^:]+): (ignored.*)");
+  static const std::regex Line("apply: (applied|rejected) ([^:]+): (.*)"), Stale("recommend: ([^:]+): (ignored.*)");
   std::smatch M;
   for (std::string L; std::getline(In, L);)
     if (std::regex_match(L, M, Line)) (M[1] == "applied" ? O.Applied : O.Rejected)[M[2]] = M[3];
@@ -112,7 +112,7 @@ static json rewritable(const json &File, const std::vector<json> &Facts) {
     if (F["is"] == "function") Recs.push_back({{"symbol", F["symbol"]}, {"source_hash", F["source_hash"]}, {"kind", "rewrite"}});
   writeFile(T / "recs.json", Recs.dump());
   fs::create_directory(T / "ir");
-  Result R = run(compile(File, {"-c", "-o", "/dev/null"}), {.Extra = {{"AIREC_RECS", (T / "recs.json").string()}, {"AIREC_PHASE2_REQUESTS", (T / "ir").string()}}});
+  Result R = run(compile(File, {"-c", "-o", "/dev/null"}), {.Extra = {{"AIREC_RECS", (T / "recs.json").string()}, {"AIREC_REWRITE_REQUESTS", (T / "ir").string()}}});
   if (R.Code) throw std::runtime_error(R.Err);
   static const std::regex Memory("\\b(load|store|alloca|invoke|ptr|float|double)\\b"), Call("call (?!.*@llvm\\.)");
   json Out = json::object();
@@ -178,18 +178,18 @@ static int evaluate(const fs::path &Work, const fs::path &AnswerFile) {
   auto Done = parallel(Files.size(), [&](size_t I) {
     Checked C;
     std::string Name = Files[I]["name"];
-    if (!Answers.contains("phase1/" + Name)) return C.Problem = "no answer", C;
-    json Recs = json::parse(stripFence(Answers["phase1/" + Name]["text"]), nullptr, false);
+    if (!Answers.contains("recommend/" + Name)) return C.Problem = "no answer", C;
+    json Recs = json::parse(stripFence(Answers["recommend/" + Name]["text"]), nullptr, false);
     if (!Recs.is_array()) return C.Problem = "the answer is not a JSON array", C;
     C.Recommended = Recs.size();
     fs::path D = folder(Work, I) / "model";
     fs::create_directories(D);
     writeFile(D / "recs.json", Recs.dump(1) + "\n");
-    std::string Prefix = "phase2/" + Name + "/";
+    std::string Prefix = "rewrite/" + Name + "/";
     for (auto &[K, A] : Answers.items())
       if (K.starts_with(Prefix) && K.find('/', Prefix.size()) == std::string::npos) writeFile(D / (K.substr(Prefix.size()) + ".ll"), stripFence(A["text"]));
     Result R = run(compile(Files[I], {"-c", "-o", (D / "model.o").string()}),
-                   {.Extra = {{"AIREC_REPORT", "1"}, {"AIREC_RECS", (D / "recs.json").string()}, {"AIREC_PHASE2_DIR", D.string()}}});
+                   {.Extra = {{"AIREC_REPORT", "1"}, {"AIREC_RECS", (D / "recs.json").string()}, {"AIREC_REWRITE_DIR", D.string()}}});
     writeFile(D / "model.log", R.Err);
     if (R.Code) C.Problem = "THE COMPILER FAILED, see " + (D / "model.log").string();
     C.Model = readReport(R.Err);

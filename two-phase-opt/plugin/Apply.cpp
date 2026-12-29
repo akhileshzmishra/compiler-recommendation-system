@@ -1,8 +1,8 @@
-// Phase 2: runs on LLVM IR. Reads the recommendations that phase 1 attached,
+// Apply phase: runs on LLVM IR. Reads the recommendations that the recommend phase attached,
 // and applies each one only if its own safety argument goes through:
 //   freeze      run the start-up code now, prove the object never changes
 //   table       run the function for every input in the range, keep the answers
-//   rewrite     take new IR from the phase 2 model, prove it equal with Z3
+//   rewrite     take new IR from the model, prove it equal with Z3
 //   specialize  add a guarded fast path; the original stays behind the guard
 #include "TwoPhase.h"
 #include "llvm/Analysis/BlockFrequencyInfo.h"
@@ -29,7 +29,7 @@ namespace {
 std::optional<std::string> env(const char *N) { return sys::Process::GetEnv(N); }
 void say(const Twine &What, StringRef Sym, const Twine &Msg) {
   static bool On = env("AIREC_REPORT").has_value();
-  if (On) errs() << "phase2: " << What << " " << Sym << ": " << Msg << "\n";
+  if (On) errs() << "apply: " << What << " " << Sym << ": " << Msg << "\n";
 }
 
 struct Freeze { WeakTrackingVH GV, Init; };
@@ -141,16 +141,16 @@ std::optional<std::string> rewrite(State &S, Function *F, StringRef Sym, json::O
   if (F->isVarArg()) return "variable arguments";
   Function *C = scratch(S, F, FAM);
   struct Cleanup { Function *C; FunctionAnalysisManager &FAM; ~Cleanup() { drop(C, FAM); } } Guard{C, FAM};
-  if (auto Dir = env("AIREC_PHASE2_REQUESTS")) {
+  if (auto Dir = env("AIREC_REWRITE_REQUESTS")) {
     std::error_code EC;
     raw_fd_ostream OS(*Dir + "/" + Sym.str() + ".req.ll", EC);
     OS << "; idea: " << R.getString("idea").value_or("").str() << "\n";
     C->print(OS);
   }
-  auto Dir = env("AIREC_PHASE2_DIR");
-  if (!Dir) return "no phase 2 answers were given";
+  auto Dir = env("AIREC_REWRITE_DIR");
+  if (!Dir) return "no rewrite answers were given";
   auto Buf = MemoryBuffer::getFile(*Dir + "/" + Sym + ".ll");
-  if (!Buf) return "the phase 2 model gave no answer for it";
+  if (!Buf) return "the model gave no rewrite for it";
   SMDiagnostic Err;
   LLVMContext &Ctx = F->getContext();
   bool Discard = Ctx.shouldDiscardValueNames(); // the text parser needs names

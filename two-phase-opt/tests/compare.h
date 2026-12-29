@@ -12,7 +12,7 @@ struct Comparison {
   int applied() const {
     int N = 0;
     std::istringstream In(Log);
-    for (std::string L; std::getline(In, L);) N += L.starts_with("phase2: applied");
+    for (std::string L; std::getline(In, L);) N += L.starts_with("apply: applied");
     return N;
   }
 };

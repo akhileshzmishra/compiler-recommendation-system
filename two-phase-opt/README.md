@@ -2,9 +2,9 @@
 
 Updated 28 December 2026: all tools and tests are now C++; only the build description is CMake. Clang/LLVM 20.1.2, libstdc++ 13, `-std=c++23`, x86-64 Linux.
 
-1. **Phase 1, after semantic analysis.** The plugin describes each function and global variable to a model.
+1. **Recommend, after semantic analysis.** The plugin describes each function and global variable to a model.
    The model's recommendations are attached to the declarations as `annotate` attributes, which Clang carries into LLVM IR.
-2. **Phase 2, in LLVM IR.** The plugin reads them and applies each one only if its safety check passes.
+2. **Apply, in LLVM IR.** The plugin reads them and applies each one only if its safety check passes.
    For `rewrite`, a second model call supplies the new IR.
 
 A recommendation is never trusted. A wrong one costs compile time, not correctness.
@@ -73,8 +73,8 @@ The C++ test runner replaced a Python one. Both gave the same verdict and the sa
     AIREC_TRY_ALL=1 AIREC_REPORT=1 build/airec-clang++ -std=c++23 -O2 file.cpp    # freeze only, no model
 
     export AIREC_MODEL=$PWD/build/ask_claude    # or any command that reads a prompt on stdin and prints the answer
-    build/airec suggest file.cpp     # phase 1 model call, writes file.airec/recs.json
-    build/airec rewrite file.cpp     # phase 2 model call, writes file.airec/<symbol>.ll
+    build/airec suggest file.cpp     # asks for recommendations, writes file.airec/recs.json
+    build/airec rewrite file.cpp     # asks for replacement IR, writes file.airec/<symbol>.ll
     build/airec build file.cpp -std=c++23 -O2 -o file
 
 Commit the `.airec` directory. Builds then use stored answers and need no model or network. Source code goes only where `AIREC_MODEL` sends it.

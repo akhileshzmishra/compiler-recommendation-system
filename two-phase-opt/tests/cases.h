@@ -51,7 +51,7 @@ inline constexpr FreezeCase FreezeCases[] = {
   {"external", R"~(std::vector<int> v={1,2}; int main(){v[0]=5; printf("%d",v[0]);})~"},
 };
 
-// Advice is the recommendation without its symbol and source hash. IR is the phase 2 answer, if there is one.
+// Advice is the recommendation without its symbol and source hash. IR is the rewrite answer, if there is one.
 struct AdviceCase { const char *Name, *Function, *Main, *Advice, *IR; };
 inline constexpr const char *Inputs = R"~(uint32_t e[]={0,1,2,3,7,8,9,10,99,100,255,256,65535,65536,0x7fffffff,0x80000000u,0x80000001u,~0u}; for(uint32_t x:e) printf("%lld ",(long long)f(x));)~";
 inline constexpr const char *ParityLoop = R"~(uint32_t f(uint32_t x){uint32_t p=0; while(x){p^=1; x&=x-1;} return p;})~";

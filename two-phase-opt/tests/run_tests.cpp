@@ -11,8 +11,8 @@ static std::string lastReason(const std::string &Log) {
   std::string Last;
   std::istringstream In(Log);
   for (std::string L; std::getline(In, L);)
-    if (L.starts_with("phase1: ") || L.starts_with("phase2: ")) {
-      Last = L.substr(8);
+    if (L.starts_with("recommend: ") || L.starts_with("apply: ")) {
+      Last = L.substr(L.find(": ") + 2);
       if (Last.starts_with("rejected ")) Last = Last.substr(9);
     }
   return Last;
@@ -27,7 +27,7 @@ static Verdict check(const Job &J) {
     Expected = SafeCases[J.Index].Applied;
     Source = Cases / (J.Name + ".cpp");
     fs::path A = Cases / (J.Name + ".airec");
-    if (fs::exists(A)) E = {{"AIREC_RECS", (A / "recs.json").string()}, {"AIREC_PHASE2_DIR", A.string()}};
+    if (fs::exists(A)) E = {{"AIREC_RECS", (A / "recs.json").string()}, {"AIREC_REWRITE_DIR", A.string()}};
     else E = {{"AIREC_TRY_ALL", "1"}};
   } else if (J.Kind == "freeze") {
     writeFile(Source, std::string(Includes) + FreezeCases[J.Index].Program);
@@ -42,11 +42,11 @@ static Verdict check(const Job &J) {
         Rec = {{"symbol", R["symbol"]}, {"source_hash", R["source_hash"]}};
         break;
       }
-    if (Rec.is_null()) return {"phase 1 did not describe the function", ""};
+    if (Rec.is_null()) return {"the recommend phase did not describe the function", ""};
     Rec.update(json::parse(C.Advice));
     writeFile(D / "recs.json", json::array({Rec}).dump());
     if (C.IR) writeFile(D / (Rec["symbol"].get<std::string>() + ".ll"), C.IR);
-    E = {{"AIREC_RECS", (D / "recs.json").string()}, {"AIREC_PHASE2_DIR", D.Path.string()}};
+    E = {{"AIREC_RECS", (D / "recs.json").string()}, {"AIREC_REWRITE_DIR", D.Path.string()}};
   }
   Comparison R = both(Source, D, E, J.Level);
   if (R.Error.empty() && R.applied() != Expected)

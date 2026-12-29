@@ -45,7 +45,7 @@ int main(int Argc, char **Argv) try {
 
   const json &Files = Questions.at("files");
   parallel(Files.size(), [&](size_t I) {
-    Ask("phase1/" + Files[I]["name"].get<std::string>(), Files[I]["name"], std::string(Phase1Prompt) + Files[I]["facts"].get<std::string>());
+    Ask("recommend/" + Files[I]["name"].get<std::string>(), Files[I]["name"], std::string(RecommendPrompt) + Files[I]["facts"].get<std::string>());
     return 0;
   }, 3);
 
@@ -53,16 +53,16 @@ int main(int Argc, char **Argv) try {
   std::vector<Rewrite> Rewrites;
   for (const json &F : Files) {
     std::string Name = F["name"];
-    if (!Answers.contains("phase1/" + Name)) continue;
-    json Recs = json::parse(stripFence(Answers["phase1/" + Name]["text"]), nullptr, false);
+    if (!Answers.contains("recommend/" + Name)) continue;
+    json Recs = json::parse(stripFence(Answers["recommend/" + Name]["text"]), nullptr, false);
     if (!Recs.is_array()) continue; // counted as a bad answer when the results are read
     for (const json &R : Recs) {
       if (!R.is_object() || !R.contains("symbol") || !R["symbol"].is_string() || R.value("kind", "") != "rewrite") continue;
       std::string Symbol = R["symbol"];
-      if (!F["ir"].contains(Symbol)) continue; // phase 2 cannot check this function, so an answer would be wasted
+      if (!F["ir"].contains(Symbol)) continue; // the apply phase cannot check this function, so an answer would be wasted
       std::string Idea = R.contains("idea") && R["idea"].is_string() ? R["idea"].get<std::string>() : "";
       std::replace(Idea.begin(), Idea.end(), '\n', ' ');
-      Rewrites.push_back({"phase2/" + Name + "/" + Symbol, Symbol, std::string(Phase2Prompt) + "; idea: " + Idea + "\n" + F["ir"][Symbol].get<std::string>()});
+      Rewrites.push_back({"rewrite/" + Name + "/" + Symbol, Symbol, std::string(RewritePrompt) + "; idea: " + Idea + "\n" + F["ir"][Symbol].get<std::string>()});
     }
   }
   parallel(Rewrites.size(), [&](size_t I) {
