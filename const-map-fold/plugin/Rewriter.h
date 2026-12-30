@@ -12,21 +12,21 @@ namespace cmf {
 
 class Rewriter {
 public:
-  Rewriter(llvm::Module &M, const MapInfo &Info);
+  Rewriter(llvm::Module &module, const MapInfo &info);
 
   bool run();
 
 private:
-  llvm::Module &M;
-  llvm::LLVMContext &C;
-  const MapInfo &Info;
-  llvm::Type *I8, *I32, *I64;
-  llvm::PointerType *Ptr;
-  llvm::GlobalVariable *Old = nullptr, *Map = nullptr;
-  llvm::Function *Index = nullptr;
-  std::map<Op, llvm::Function *> Helpers;
+  llvm::Module &d_module;
+  llvm::LLVMContext &d_context;
+  const MapInfo &d_info;
+  llvm::Type *d_int8Type, *d_int32Type, *d_int64Type;
+  llvm::PointerType *d_pointerType;
+  llvm::GlobalVariable *d_oldMap = nullptr, *d_newMap = nullptr;
+  llvm::Function *d_indexFunction = nullptr;
+  std::map<Op, llvm::Function *> d_helpers;
 
-  bool note(const std::string &S);
+  bool note(const std::string &message);
 
   // ------------------------------------------------------ construction code
 
@@ -34,23 +34,23 @@ private:
 
   // ---------------------------------------------------------- constant data
 
-  llvm::Constant *at(llvm::GlobalVariable *G, uint64_t Off);
+  llvm::Constant *at(llvm::GlobalVariable *global, uint64_t offset);
   llvm::Constant *header();
-  llvm::Constant *node(int I);
-  llvm::Constant *bytes(llvm::StringRef S);
+  llvm::Constant *node(int position);
+  llvm::Constant *bytes(llvm::StringRef text);
 
-  // Fields of the component placed at node offset Off.
-  void emit(const Component &V, uint64_t Off, llvm::SmallVectorImpl<llvm::Constant *> &Out);
+  // Fields of the component placed at node offset `offset`.
+  void emit(const Component &component, uint64_t offset, llvm::SmallVectorImpl<llvm::Constant *> &fields);
 
-  void pad(uint64_t &At, uint64_t To, llvm::SmallVectorImpl<llvm::Constant *> &Out);
+  void pad(uint64_t &offset, uint64_t target, llvm::SmallVectorImpl<llvm::Constant *> &fields);
 
   struct Links {
-    int Parent = -1, Left = -1, Right = -1;
-    unsigned Depth = 0;
+    int d_parent = -1, d_left = -1, d_right = -1;
+    unsigned d_depth = 0;
   };
 
-  // Balanced tree over [Lo, Hi). Leaf depths differ by at most one.
-  int link(std::vector<Links> &T, int Lo, int Hi, int Parent, unsigned Depth);
+  // Balanced tree over [low, high). Leaf depths differ by at most one.
+  int link(std::vector<Links> &links, int low, int high, int parent, unsigned depth);
 
   // One constant holds the std::map object followed by its nodes. Keeping them
   // together lets LLVM prove that a node is never equal to end().
@@ -58,7 +58,7 @@ private:
 
   // --------------------------------------------------------------- lookups
 
-  bool stringKey() const { return !Info.Elems.empty() && Info.Elems[0].first.K == Kind::StdString; }
+  bool stringKey() const { return !d_info.d_elements.empty() && d_info.d_elements[0].first.d_kind == Kind::StdString; }
 
   // index(key) -> element number, or -1.
   llvm::Function *index();
@@ -68,24 +68,26 @@ private:
   bool sparse() const;
 
   // Collision-free hash (hash and displace), found at compile time:
-  //   slot = (key*M1 + shift[key*M2 >> S2] * (key*M2)) >> S1
+  //   bucketHash = key * bucketMultiplier
+  //   slot = (key * slotMultiplier + shift[bucketHash >> S2] * bucketHash) >> S1
   // The slot gives the only element that could match; compare its key.
-  bool hashLookup(llvm::IRBuilder<> &B, llvm::BasicBlock *Miss);
+  bool hashLookup(llvm::IRBuilder<> &builder, llvm::BasicBlock *miss);
 
-  llvm::BasicBlock *found(size_t I);
+  llvm::BasicBlock *found(size_t position);
 
-  // All candidates have length Len and agree on the bytes before Off. Compare
+  // All candidates have the same length and agree on the bytes before offset. Compare
   // one integer-sized chunk at a time; the last chunk may overlap.
-  llvm::BasicBlock *matchBytes(const std::vector<size_t> &Ids, size_t Len, size_t Off, llvm::BasicBlock *Miss);
+  llvm::BasicBlock *matchBytes(const std::vector<size_t> &positions, size_t length, size_t offset,
+                               llvm::BasicBlock *miss);
 
-  // Result of operation O once the position is known.
-  llvm::Value *result(llvm::IRBuilder<> &B, Op O, llvm::Value *Pos, llvm::Type *RetTy);
+  // Result of the operation once the position is known.
+  llvm::Value *result(llvm::IRBuilder<> &builder, Op operation, llvm::Value *position, llvm::Type *returnType);
 
-  llvm::Function *helper(Op O, llvm::Type *RetTy);
+  llvm::Function *helper(Op operation, llvm::Type *returnType);
 
-  // If Key is a temporary std::string built from a literal and only used by
+  // If key is a temporary std::string built from a literal and only used by
   // this lookup, return the literal.
-  std::optional<llvm::StringRef> literalKey(llvm::Value *Key, llvm::CallBase *Lookup);
+  std::optional<llvm::StringRef> literalKey(llvm::Value *key, llvm::CallBase *lookup);
 
   unsigned redirectCalls();
 };

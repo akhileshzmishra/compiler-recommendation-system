@@ -7,113 +7,113 @@ using namespace llvm;
 
 namespace airec {
 
-std::optional<std::string> ProofUtil::whyMutable(GlobalVariable *Object, Function *Initializer,
-                                                 const std::vector<MemoryBlock> &Memory, int RootBlock)
+std::optional<std::string> ProofUtil::whyMutable(GlobalVariable *object, Function *initializer,
+                                                 const std::vector<MemoryBlock> &memory, int rootBlock)
 {
-  PointerTracker Tracker(Object, Initializer, Memory);
-  if (!Tracker.run(RootBlock))
+  PointerTracker tracker(object, initializer, memory);
+  if (!tracker.run(rootBlock))
   {
-    return Tracker.failureReason();
+    return tracker.failureReason();
   }
   // Another file may supply its own copy of an inline function, compiled
   // differently. Use a private copy of the code that was actually checked.
-  for (Function *Original : Tracker.replaceableFunctions())
+  for (Function *original : tracker.replaceableFunctions())
   {
-    ValueToValueMapTy ValueMap;
-    Function *PrivateCopy = CloneFunction(Original, ValueMap);
-    PrivateCopy->setLinkage(GlobalValue::InternalLinkage);
-    PrivateCopy->setComdat(nullptr);
-    Original->replaceUsesWithIf(PrivateCopy, [](Use &FunctionUse) {
-      auto *Call = dyn_cast<CallBase>(FunctionUse.getUser());
-      return Call && Call->isCallee(&FunctionUse);
+    ValueToValueMapTy valueMap;
+    Function *privateCopy = CloneFunction(original, valueMap);
+    privateCopy->setLinkage(GlobalValue::InternalLinkage);
+    privateCopy->setComdat(nullptr);
+    original->replaceUsesWithIf(privateCopy, [](Use &functionUse) {
+      auto *call = dyn_cast<CallBase>(functionUse.getUser());
+      return call && call->isCallee(&functionUse);
     });
   }
   return std::nullopt;
 }
 
-std::optional<std::string> ProofUtil::whyNotEquivalent(Function *Source, Function *Target)
+std::optional<std::string> ProofUtil::whyNotEquivalent(Function *source, Function *target)
 {
-  return safeExecute([&] { return findDifference(Source, Target); },
-                     [](const std::exception &Error) { return std::string("solver error: ") + Error.what(); });
+  return safeExecute([&] { return findDifference(source, target); },
+                     [](const std::exception &error) { return std::string("solver error: ") + error.what(); });
 }
 
-std::optional<std::string> ProofUtil::findDifference(Function *Source, Function *Target)
+std::optional<std::string> ProofUtil::findDifference(Function *source, Function *target)
 {
-  z3::context Context;
-  const unsigned SolverLimit = 60000000;
-  std::vector<z3::expr> Arguments;
-  for (Argument &Arg : Source->args())
+  z3::context context;
+  const unsigned solverLimit = 60000000;
+  std::vector<z3::expr> arguments;
+  for (Argument &arg : source->args())
   {
-    if (!Arg.getType()->isIntegerTy() || Arg.getType()->getIntegerBitWidth() > 64)
+    if (!arg.getType()->isIntegerTy() || arg.getType()->getIntegerBitWidth() > 64)
     {
       return "it takes something other than plain integers";
     }
-    if (!Arg.hasAttribute(Attribute::NoUndef))
+    if (!arg.hasAttribute(Attribute::NoUndef))
     {
       return "an argument may be uninitialised";
     }
-    Arguments.push_back(
-        Context.bv_const(("a" + std::to_string(Arg.getArgNo())).c_str(), Arg.getType()->getIntegerBitWidth()));
+    arguments.push_back(
+        context.bv_const(("a" + std::to_string(arg.getArgNo())).c_str(), arg.getType()->getIntegerBitWidth()));
   }
-  if (!Source->getReturnType()->isIntegerTy())
+  if (!source->getReturnType()->isIntegerTy())
   {
     return "it returns something other than a plain integer";
   }
-  SymbolicExecutor SourceExecutor(Context, Arguments, SolverLimit);
-  SymbolicExecutor TargetExecutor(Context, Arguments, SolverLimit);
-  if (!SourceExecutor.run(Source))
+  SymbolicExecutor sourceExecutor(context, arguments, solverLimit);
+  SymbolicExecutor targetExecutor(context, arguments, solverLimit);
+  if (!sourceExecutor.run(source))
   {
-    return "original: " + SourceExecutor.failureReason();
+    return "original: " + sourceExecutor.failureReason();
   }
-  if (!TargetExecutor.run(Target))
+  if (!targetExecutor.run(target))
   {
-    return "replacement: " + TargetExecutor.failureReason();
+    return "replacement: " + targetExecutor.failureReason();
   }
   // Look for an input where the original is well defined and the replacement
   // is undefined, poison or different.
-  unsigned Width = Source->getReturnType()->getIntegerBitWidth();
-  const z3::expr False = Context.bool_val(false);
-  auto mergeOutcomes = [&](const SymbolicExecutor &Executor, z3::expr &IsDefined, z3::expr &Result) {
-    z3::expr IsBad = False;
-    for (const PathOutcome &Outcome : Executor.outcomes())
+  unsigned width = source->getReturnType()->getIntegerBitWidth();
+  const z3::expr falseExpr = context.bool_val(false);
+  auto mergeOutcomes = [&](const SymbolicExecutor &executor, z3::expr &isDefined, z3::expr &result) {
+    z3::expr isBad = falseExpr;
+    for (const PathOutcome &outcome : executor.outcomes())
     {
-      const auto &Returned = Outcome.d_returnValue;
-      if (Returned)
+      const auto &returned = outcome.d_returnValue;
+      if (returned)
       {
-        IsDefined = IsDefined || (Outcome.d_condition && !Outcome.d_isUndefined && !Returned->d_isPoison);
-        Result = z3::ite(Outcome.d_condition, Returned->d_value, Result);
+        isDefined = isDefined || (outcome.d_condition && !outcome.d_isUndefined && !returned->d_isPoison);
+        result = z3::ite(outcome.d_condition, returned->d_value, result);
       }
-      IsBad = IsBad || (Outcome.d_condition &&
-                        (Returned ? Outcome.d_isUndefined || Returned->d_isPoison : Outcome.d_isUndefined));
+      isBad = isBad || (outcome.d_condition &&
+                        (returned ? outcome.d_isUndefined || returned->d_isPoison : outcome.d_isUndefined));
     }
-    IsDefined = IsDefined && !IsBad;
+    isDefined = isDefined && !isBad;
   };
-  z3::expr SourceDefined = False, TargetDefined = False;
-  z3::expr SourceResult = Context.bv_val(0, Width), TargetResult = SourceResult;
-  mergeOutcomes(SourceExecutor, SourceDefined, SourceResult);
-  mergeOutcomes(TargetExecutor, TargetDefined, TargetResult);
-  z3::solver Solver(Context, "QF_BV");
-  Solver.set("rlimit", SolverLimit);
-  Solver.add(SourceDefined && !(TargetDefined && SourceResult == TargetResult));
-  z3::check_result Different = Solver.check();
-  if (Different == z3::unsat)
+  z3::expr sourceDefined = falseExpr, targetDefined = falseExpr;
+  z3::expr sourceResult = context.bv_val(0, width), targetResult = sourceResult;
+  mergeOutcomes(sourceExecutor, sourceDefined, sourceResult);
+  mergeOutcomes(targetExecutor, targetDefined, targetResult);
+  z3::solver solver(context, "QF_BV");
+  solver.set("rlimit", solverLimit);
+  solver.add(sourceDefined && !(targetDefined && sourceResult == targetResult));
+  z3::check_result different = solver.check();
+  if (different == z3::unsat)
   {
     return std::nullopt;
   }
-  if (Different == z3::unknown)
+  if (different == z3::unknown)
   {
     return "the solver could not decide within its limit";
   }
-  std::string Message = "wrong for input";
-  z3::model Counterexample = Solver.get_model();
-  for (auto &Arg : Arguments)
+  std::string message = "wrong for input";
+  z3::model counterexample = solver.get_model();
+  for (auto &arg : arguments)
   {
-    Message += " " + Counterexample.eval(Arg, true).get_decimal_string(0);
+    message += " " + counterexample.eval(arg, true).get_decimal_string(0);
   }
-  return Message + ": the original returns " + Counterexample.eval(SourceResult, true).get_decimal_string(0) +
+  return message + ": the original returns " + counterexample.eval(sourceResult, true).get_decimal_string(0) +
          ", the replacement " +
-         (Counterexample.eval(TargetDefined, true).is_true()
-              ? Counterexample.eval(TargetResult, true).get_decimal_string(0)
+         (counterexample.eval(targetDefined, true).is_true()
+              ? counterexample.eval(targetResult, true).get_decimal_string(0)
               : "is undefined");
 }
 

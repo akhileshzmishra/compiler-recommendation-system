@@ -11,10 +11,10 @@ public:
   TempDir(const TempDir &) = delete;
   TempDir &operator=(const TempDir &) = delete;
 
-  const std::filesystem::path &path() const { return path_; }
+  const std::filesystem::path &path() const { return d_path; }
 
 private:
-  std::filesystem::path path_;
+  std::filesystem::path d_path;
 };
 
 } // namespace mocheck

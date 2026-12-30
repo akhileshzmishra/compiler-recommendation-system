@@ -94,18 +94,18 @@ public:
     {
       throw std::system_error(errno, std::generic_category(), "mkdtemp");
     }
-    path = name;
+    d_path = name;
   }
 
   ~TempDir()
   {
     std::error_code ignored;
-    fs::remove_all(path, ignored);
+    fs::remove_all(d_path, ignored);
   }
 
   TempDir(const TempDir &) = delete;
   TempDir &operator=(const TempDir &) = delete;
-  fs::path path;
+  fs::path d_path;
 };
 
 } // namespace tools

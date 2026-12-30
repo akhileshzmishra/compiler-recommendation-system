@@ -6,115 +6,115 @@
 #include <two-phase-opt/tools/common.h>
 
 struct ClaudeAnswer {
-  std::string Text, Model, StopReason;
-  json Usage;
+  std::string d_text, d_model, d_stopReason;
+  json d_usage;
 };
 
 // The header line that signs a request in. An API key wins, as in the official tools; otherwise
 // the sign-in made by `ant auth login` is used. The secret is never printed or stored.
 inline std::string claudeCredentials()
 {
-  auto Clean = [](std::string S) {
-    while (!S.empty() && isspace(static_cast<unsigned char>(S.back())))
+  auto clean = [](std::string s) {
+    while (!s.empty() && isspace(static_cast<unsigned char>(s.back())))
     {
-      S.pop_back();
+      s.pop_back();
     }
-    airec::throwRunTimeErrorIf(S.empty() || S.find_first_of("\"\\\r\n") != std::string::npos,
+    airec::throwRunTimeErrorIf(s.empty() || s.find_first_of("\"\\\r\n") != std::string::npos,
                                "the API credential is empty or malformed");
-    return S;
+    return s;
   };
-  if (std::string Key = getenvOr("ANTHROPIC_API_KEY", ""); !Key.empty())
+  if (std::string key = getenvOr("ANTHROPIC_API_KEY", ""); !key.empty())
   {
-    return "x-api-key: " + Clean(Key);
+    return "x-api-key: " + clean(key);
   }
-  Result R = run({"ant", "auth", "print-credentials", "--access-token"});
-  airec::throwRunTimeErrorIf(R.Code != 0, "not signed in. Run `ant auth login`, or set ANTHROPIC_API_KEY.");
-  return "Authorization: Bearer " + Clean(R.Out);
+  Result r = run({"ant", "auth", "print-credentials", "--access-token"});
+  airec::throwRunTimeErrorIf(r.d_code != 0, "not signed in. Run `ant auth login`, or set ANTHROPIC_API_KEY.");
+  return "Authorization: Bearer " + clean(r.d_out);
 }
 
 struct ClaudeOptions {
-  std::string Model = "claude-opus-5-6";
-  std::string Effort = "high"; // low, medium, high, xhigh or max
-  int MaxTokens = 64000;
-  std::string Url = "https://api.anthropic.com";
+  std::string d_model = "claude-opus-5-6";
+  std::string d_effort = "high"; // low, medium, high, xhigh or max
+  int d_maxTokens = 64000;
+  std::string d_url = "https://api.anthropic.com";
 };
 
 // Puts the answer together from the server-sent events of a streamed reply.
-inline ClaudeAnswer readClaudeStream(const std::string &Stream)
+inline ClaudeAnswer readClaudeStream(const std::string &stream)
 {
-  ClaudeAnswer A;
-  bool Finished = false;
-  std::istringstream In(Stream);
-  for (std::string Line; std::getline(In, Line);)
+  ClaudeAnswer a;
+  bool finished = false;
+  std::istringstream in(stream);
+  for (std::string line; std::getline(in, line);)
   {
-    if (!Line.starts_with("data:"))
+    if (!line.starts_with("data:"))
     {
       continue;
     }
-    json E = json::parse(Line.substr(5));
-    std::string Type = E.value("type", "");
-    if (Type == "message_start")
+    json e = json::parse(line.substr(5));
+    std::string type = e.value("type", "");
+    if (type == "message_start")
     {
-      A.Model = E["message"].value("model", "");
-      A.Usage = E["message"].value("usage", json::object());
+      a.d_model = e["message"].value("model", "");
+      a.d_usage = e["message"].value("usage", json::object());
     }
-    else if (Type == "content_block_start")
+    else if (type == "content_block_start")
     {
-      const json &B = E["content_block"];
-      if (B.value("type", "") == "text")
+      const json &b = e["content_block"];
+      if (b.value("type", "") == "text")
       {
-        A.Text += B.value("text", "");
+        a.d_text += b.value("text", "");
       }
-      if (B.value("type", "") == "fallback")
+      if (b.value("type", "") == "fallback")
       {
-        A.Model = B.at("to").value("model", A.Model); // another model took over
-      }
-    }
-    else if (Type == "content_block_delta")
-    {
-      if (E["delta"].value("type", "") == "text_delta")
-      {
-        A.Text += E["delta"].value("text", "");
+        a.d_model = b.at("to").value("model", a.d_model); // another model took over
       }
     }
-    else if (Type == "message_delta")
+    else if (type == "content_block_delta")
     {
-      if (E["delta"].contains("stop_reason") && E["delta"]["stop_reason"].is_string())
+      if (e["delta"].value("type", "") == "text_delta")
       {
-        A.StopReason = E["delta"]["stop_reason"];
-      }
-      if (E.contains("usage"))
-      {
-        A.Usage.update(E["usage"]);
+        a.d_text += e["delta"].value("text", "");
       }
     }
-    else if (Type == "message_stop")
+    else if (type == "message_delta")
     {
-      Finished = true;
+      if (e["delta"].contains("stop_reason") && e["delta"]["stop_reason"].is_string())
+      {
+        a.d_stopReason = e["delta"]["stop_reason"];
+      }
+      if (e.contains("usage"))
+      {
+        a.d_usage.update(e["usage"]);
+      }
     }
-    airec::throwRunTimeErrorIf(Type == "error",
-                               [&] { return "the API stopped in the middle of an answer: " + E["error"].dump(); });
+    else if (type == "message_stop")
+    {
+      finished = true;
+    }
+    airec::throwRunTimeErrorIf(type == "error",
+                               [&] { return "the API stopped in the middle of an answer: " + e["error"].dump(); });
   }
-  airec::throwRunTimeErrorIf(!Finished, "the connection closed before the answer was complete");
-  return A;
+  airec::throwRunTimeErrorIf(!finished, "the connection closed before the answer was complete");
+  return a;
 }
 
-inline ClaudeAnswer askClaude(const std::string &Prompt, const ClaudeOptions &O = {})
+inline ClaudeAnswer askClaude(const std::string &prompt, const ClaudeOptions &o = {})
 {
-  TempDir T;
-  json Body{{"model", O.Model},
-            {"max_tokens", O.MaxTokens},
+  TempDir t;
+  json body{{"model", o.d_model},
+            {"max_tokens", o.d_maxTokens},
             {"stream", true},
             {"thinking", {{"type", "adaptive"}}},
-            {"output_config", {{"effort", O.Effort}}},
+            {"output_config", {{"effort", o.d_effort}}},
             {"fallbacks", "default"}, // if a safety filter declines, the API retries on another model
-            {"messages", json::array({{{"role", "user"}, {"content", Prompt}}})}};
-  writeFile(T / "body.json", Body.dump());
-  for (int Try = 0;; Try++)
+            {"messages", json::array({{{"role", "user"}, {"content", prompt}}})}};
+  writeFile(t / "body.json", body.dump());
+  for (int attempt = 0;; attempt++)
   {
     // The credential goes through stdin, because command lines are visible to other users.
-    std::string Config = "header = \"" + claudeCredentials() + "\"\n";
-    Result R = run({"curl",
+    std::string config = "header = \"" + claudeCredentials() + "\"\n";
+    Result r = run({"curl",
                     "--silent",
                     "--show-error",
                     "--no-buffer",
@@ -131,29 +131,29 @@ inline ClaudeAnswer askClaude(const std::string &Prompt, const ClaudeOptions &O 
                     "--header",
                     "anthropic-beta: server-side-fallback-2026-07-01",
                     "--data-binary",
-                    "@" + (T / "body.json").string(),
+                    "@" + (t / "body.json").string(),
                     "--output",
-                    (T / "reply").string(),
+                    (t / "reply").string(),
                     "--write-out",
                     "%{http_code}",
-                    O.Url + "/v1/messages"},
-                   {.Input = Config});
-    airec::throwRunTimeErrorIf(R.Code == 127, "the `curl` program is needed and was not found");
-    int Status = atoi(R.Out.c_str());
-    if (R.Code == 0 && Status == 200)
+                    o.d_url + "/v1/messages"},
+                   {.d_input = config});
+    airec::throwRunTimeErrorIf(r.d_code == 127, "the `curl` program is needed and was not found");
+    int status = atoi(r.d_out.c_str());
+    if (r.d_code == 0 && status == 200)
     {
-      ClaudeAnswer A = readClaudeStream(readFile(T / "reply"));
-      airec::throwRunTimeErrorIf(A.StopReason != "end_turn", [&] {
-        return "the model did not finish its answer (stop reason: " + A.StopReason + ")";
+      ClaudeAnswer a = readClaudeStream(readFile(t / "reply"));
+      airec::throwRunTimeErrorIf(a.d_stopReason != "end_turn", [&] {
+        return "the model did not finish its answer (stop reason: " + a.d_stopReason + ")";
       });
-      return A;
+      return a;
     }
-    bool Temporary = Status == 0 || Status == 408 || Status == 409 || Status == 429 || Status >= 500;
-    airec::throwRunTimeErrorIf(!Temporary || Try == 4, [&] {
-      std::string Detail = Status && fs::exists(T / "reply") ? readFile(T / "reply") : R.Err;
-      return std::format("the API call failed (HTTP {}): {}", Status, Detail);
+    bool temporary = status == 0 || status == 408 || status == 409 || status == 429 || status >= 500;
+    airec::throwRunTimeErrorIf(!temporary || attempt == 4, [&] {
+      std::string detail = status && fs::exists(t / "reply") ? readFile(t / "reply") : r.d_err;
+      return std::format("the API call failed (HTTP {}): {}", status, detail);
     });
-    static thread_local std::mt19937 G(std::random_device{}());
-    std::this_thread::sleep_for(std::chrono::milliseconds((2000 << Try) + G() % 1000));
+    static thread_local std::mt19937 g(std::random_device{}());
+    std::this_thread::sleep_for(std::chrono::milliseconds((2000 << attempt) + g() % 1000));
   }
 }

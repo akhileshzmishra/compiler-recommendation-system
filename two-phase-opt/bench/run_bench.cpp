@@ -3,48 +3,48 @@
 #include <two-phase-opt/common/ThrowRunTimeErrorIf.h>
 #include <two-phase-opt/tools/clang.h>
 
-static fs::path BinDir;
+static fs::path binDir;
 
-static void must(const Args &Command, const Env &E = {})
+static void must(const Args &command, const Env &e = {})
 {
-  Result R = run(Command, {.Extra = E});
-  airec::throwRunTimeErrorIf(R.Code != 0, [&] { return std::format("{} failed\n{}", Command[0], R.Err); });
+  Result r = run(command, {.d_extra = e});
+  airec::throwRunTimeErrorIf(r.d_code != 0, [&] { return std::format("{} failed\n{}", command[0], r.d_err); });
 }
 
-static void show(const fs::path &Plain, const fs::path &New)
+static void show(const fs::path &plain, const fs::path &optimized)
 {
-  Result A = run({Plain.string()}), B = run({New.string()});
-  airec::throwRunTimeErrorIf(A.Code != 0 || B.Code != 0, "a benchmark failed");
-  std::istringstream X(A.Out), Y(B.Out);
-  std::string NameA, NameB, NsA, NsB;
-  while (X >> NameA >> NsA && Y >> NameB >> NsB)
+  Result a = run({plain.string()}), b = run({optimized.string()});
+  airec::throwRunTimeErrorIf(a.d_code != 0 || b.d_code != 0, "a benchmark failed");
+  std::istringstream x(a.d_out), y(b.d_out);
+  std::string nameA, nameB, nsA, nsB;
+  while (x >> nameA >> nsA && y >> nameB >> nsB)
   {
-    printf("%-24s %8s %8s\n", NameA.c_str(), NsA.c_str(), NsB.c_str());
+    printf("%-24s %8s %8s\n", nameA.c_str(), nsA.c_str(), nsB.c_str());
   }
 }
 
-static int runBenchmarks(char **Argv)
+static int runBenchmarks(char **argv)
 {
-  BinDir = selfDir(Argv[0]);
-  fs::path Root = AIREC_SOURCE_DIR, Answers = Root / "tests/cases/functions.airec";
-  TempDir T;
-  const Args Flags{"-std=c++23", "-O2", "-w", "-I", Root.parent_path().string()}, Plain = Args{clangxx()} + Flags;
-  const Env Stored{{"AIREC_RECS", (Answers / "recs.json").string()}, {"AIREC_REWRITE_DIR", Answers.string()}};
-  const std::string Containers = (Root / "bench/containers_bench.cpp").string(),
-                    Functions = (Root / "bench/functions_bench.cpp").string();
-  const Args Library{"-Dmain=other_main", "-c", (Root / "tests/cases/functions.cpp").string(), "-o"};
-  must(Plain + Args{Containers, "-o", T / "a0"});
-  must(withPlugin(BinDir, Flags + Args{Containers, "-o", T / "a1"}), {{"AIREC_TRY_ALL", "1"}});
-  must(Plain + Library + Args{T / "f0.o"});
-  must(withPlugin(BinDir, Flags + Library + Args{T / "f1.o"}), Stored);
-  must(Plain + Args{Functions, T / "f0.o", "-o", T / "b0"});
-  must(Plain + Args{Functions, T / "f1.o", "-o", T / "b1"});
-  show(T / "a0", T / "a1");
-  show(T / "b0", T / "b1");
+  binDir = selfDir(argv[0]);
+  fs::path root = AIREC_SOURCE_DIR, answers = root / "tests/cases/functions.airec";
+  TempDir t;
+  const Args flags{"-std=c++23", "-O2", "-w", "-I", root.parent_path().string()}, plain = Args{clangxx()} + flags;
+  const Env stored{{"AIREC_RECS", (answers / "recs.json").string()}, {"AIREC_REWRITE_DIR", answers.string()}};
+  const std::string containers = (root / "bench/containers_bench.cpp").string(),
+                    functions = (root / "bench/functions_bench.cpp").string();
+  const Args library{"-Dmain=other_main", "-c", (root / "tests/cases/functions.cpp").string(), "-o"};
+  must(plain + Args{containers, "-o", t / "a0"});
+  must(withPlugin(binDir, flags + Args{containers, "-o", t / "a1"}), {{"AIREC_TRY_ALL", "1"}});
+  must(plain + library + Args{t / "f0.o"});
+  must(withPlugin(binDir, flags + library + Args{t / "f1.o"}), stored);
+  must(plain + Args{functions, t / "f0.o", "-o", t / "b0"});
+  must(plain + Args{functions, t / "f1.o", "-o", t / "b1"});
+  show(t / "a0", t / "a1");
+  show(t / "b0", t / "b1");
   return 0;
 }
 
-int main(int, char **Argv)
+int main(int, char **argv)
 {
-  return airec::safeMain("run_bench", [&] { return runBenchmarks(Argv); });
+  return airec::safeMain("run_bench", [&] { return runBenchmarks(argv); });
 }

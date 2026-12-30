@@ -4,23 +4,23 @@
 
 inline std::string clangxx() { return getenvOr("CLANGXX", "clang++-20"); }
 
-inline fs::path selfDir(const char *Argv0)
+inline fs::path selfDir(const char *argv0)
 {
-  std::error_code E;
-  fs::path P = fs::read_symlink("/proc/self/exe", E);
-  return (E ? fs::canonical(Argv0) : P).parent_path();
+  std::error_code e;
+  fs::path p = fs::read_symlink("/proc/self/exe", e);
+  return (e ? fs::canonical(argv0) : p).parent_path();
 }
 
-inline Args withPlugin(const fs::path &BinDir, const Args &Rest)
+inline Args withPlugin(const fs::path &binDir, const Args &rest)
 {
-  std::string So = getenvOr("AIREC_SO", (BinDir / "TwoPhase.so").string());
-  Args A{clangxx(), "-fplugin=" + So, "-fpass-plugin=" + So, "-fno-discard-value-names"};
-  A.insert(A.end(), Rest.begin(), Rest.end());
-  return A;
+  std::string so = getenvOr("AIREC_SO", (binDir / "TwoPhase.so").string());
+  Args a{clangxx(), "-fplugin=" + so, "-fpass-plugin=" + so, "-fno-discard-value-names"};
+  a.insert(a.end(), rest.begin(), rest.end());
+  return a;
 }
 
-inline Args operator+(Args A, const Args &B)
+inline Args operator+(Args a, const Args &b)
 {
-  A.insert(A.end(), B.begin(), B.end());
-  return A;
+  a.insert(a.end(), b.begin(), b.end());
+  return a;
 }

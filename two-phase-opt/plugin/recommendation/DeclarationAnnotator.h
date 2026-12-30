@@ -19,13 +19,13 @@ namespace airec {
 
 class DeclarationAnnotator : public clang::ASTConsumer {
 public:
-  explicit DeclarationAnnotator(clang::CompilerInstance &Compiler);
+  explicit DeclarationAnnotator(clang::CompilerInstance &compiler);
 
   // Called by Clang; the names are fixed.
-  bool HandleTopLevelDecl(clang::DeclGroupRef Group) override;
+  bool HandleTopLevelDecl(clang::DeclGroupRef group) override;
   // Member functions defined inside their class do not reach HandleTopLevelDecl.
-  void HandleInlineFunctionDefinition(clang::FunctionDecl *Function) override;
-  void HandleTranslationUnit(clang::ASTContext &Context) override;
+  void HandleInlineFunctionDefinition(clang::FunctionDecl *function) override;
+  void HandleTranslationUnit(clang::ASTContext &context) override;
 
 private:
   // What the model will be shown about one declaration.
@@ -40,15 +40,15 @@ private:
   std::unique_ptr<llvm::raw_fd_ostream> d_requestFile{};                // null if no requests are wanted
   std::vector<Request> d_requests{};
 
-  static void report(const llvm::Twine &Message);
-  void loadRecommendations(const std::string &Path);
-  void visitDeclaration(clang::Decl *Declaration);
-  void processDeclaration(clang::ValueDecl *Declaration);
-  bool isSupported(const clang::ValueDecl *Declaration) const;
-  std::string mangledName(const clang::ValueDecl *Declaration) const;
-  void addRequest(const clang::ValueDecl *Declaration, llvm::StringRef Symbol, llvm::StringRef SourceHash,
-                  llvm::StringRef Source);
-  void attachRecommendation(clang::ValueDecl *Declaration, const llvm::json::Object &Recommendation);
+  static void report(const llvm::Twine &message);
+  void loadRecommendations(const std::string &path);
+  void visitDeclaration(clang::Decl *declaration);
+  void processDeclaration(clang::ValueDecl *declaration);
+  bool isSupported(const clang::ValueDecl *declaration) const;
+  std::string mangledName(const clang::ValueDecl *declaration) const;
+  void addRequest(const clang::ValueDecl *declaration, llvm::StringRef symbol, llvm::StringRef sourceHash,
+                  llvm::StringRef source);
+  void attachRecommendation(clang::ValueDecl *declaration, const llvm::json::Object &recommendation);
 };
 
 } // namespace airec

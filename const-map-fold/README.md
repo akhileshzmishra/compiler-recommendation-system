@@ -101,9 +101,9 @@ Everything is C++23; only the CMake build file is not. The programs in `tools/` 
 
 ## How it works
 
-1. `plugin/Analysis.cpp` runs on the parsed source. It evaluates the initialiser, then follows every use of the map, its iterators and
+1. `Consumer` in `plugin/` runs on the parsed source. `InitReader` evaluates the initialiser, then `ImmutabilityChecker` follows every use of the map, its iterators and
    element references, including into functions, templates and lambdas. Uses are checked against a list of known-safe ones; anything else rejects the map.
-2. `plugin/Rewrite.cpp` runs before LLVM's optimiser. It writes the finished tree as constant data, deletes the construction code, and points
+2. `Rewriter` runs before LLVM's optimiser. It writes the finished tree as constant data, deletes the construction code, and points
    `at`, `find`, `count` and `contains` at a generated lookup. LLVM's normal passes do the rest. Iteration, `lower_bound` and copying still work, on the constant tree.
 
 ## Not handled

@@ -7,26 +7,26 @@
 
 namespace airec {
 
-// Returns Run(). If it throws a std::exception, returns OnError(exception)
+// Returns run(). If it throws a std::exception, returns onError(exception)
 // instead. Anything else that is thrown is passed on.
 template <class Operation, class ErrorHandler>
-std::invoke_result_t<Operation> safeExecute(Operation &&Run, ErrorHandler &&OnError)
+std::invoke_result_t<Operation> safeExecute(Operation &&run, ErrorHandler &&onError)
 {
   try
   {
-    return std::forward<Operation>(Run)();
+    return std::forward<Operation>(run)();
   }
-  catch (const std::exception &Error)
+  catch (const std::exception &error)
   {
-    return std::forward<ErrorHandler>(OnError)(Error);
+    return std::forward<ErrorHandler>(onError)(error);
   }
 }
 
 // For main(): prints the error after the program's name and returns 1.
-template <class Operation> int safeMain(const char *ProgramName, Operation &&Run)
+template <class Operation> int safeMain(const char *programName, Operation &&run)
 {
-  return safeExecute(std::forward<Operation>(Run), [&](const std::exception &Error) {
-    fprintf(stderr, "%s: %s\n", ProgramName, Error.what());
+  return safeExecute(std::forward<Operation>(run), [&](const std::exception &error) {
+    fprintf(stderr, "%s: %s\n", programName, error.what());
     return 1;
   });
 }

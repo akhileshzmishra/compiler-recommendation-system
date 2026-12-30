@@ -53,11 +53,11 @@ template <class T> std::string integer_key()
 }
 
 struct KeyType {
-  const char *name;
-  Generator make;
+  const char *d_name;
+  Generator d_make;
 };
 
-constexpr KeyType integer_types[] = {
+constexpr KeyType integerTypes[] = {
     {"int", integer_key<int>},
     {"unsigned", integer_key<unsigned>},
     {"signed char", integer_key<signed char>},
@@ -100,20 +100,20 @@ std::string join(const std::vector<std::string> &parts)
 }
 
 struct Program {
-  std::string declarations, body;
+  std::string d_declarations, d_body;
 
   void add_map(int i)
   {
-    const bool string_key = chance(50), string_value = chance(30);
-    const KeyType type = string_key ? KeyType{"std::string", nullptr} : pick(integer_types);
-    const std::string value_type = string_value ? "std::string" : "int";
+    const bool stringKey = chance(50), stringValue = chance(30);
+    const KeyType type = stringKey ? KeyType{"std::string", nullptr} : pick(integerTypes);
+    const std::string valueType = stringValue ? "std::string" : "int";
     const int size = pick(std::array{0, 1, 2, 3, 5, 8, 20, 63, 64, 150});
 
     std::vector<std::string> raw, keys; // raw: bytes of string keys
-    auto new_key = [&] {
-      if (!string_key)
+    auto newKey = [&] {
+      if (!stringKey)
       {
-        return std::format("({}){}", type.name, type.make());
+        return std::format("({}){}", type.d_name, type.d_make());
       }
       raw.push_back(random_bytes());
       return literal(raw.back());
@@ -122,13 +122,13 @@ struct Program {
     std::string inserts;
     for (int n = 0; n < size; ++n)
     {
-      keys.push_back(new_key());
-      std::string value = string_value ? literal(random_bytes()) : std::to_string(int(below(2'000'001)) - 1'000'000);
+      keys.push_back(newKey());
+      std::string value = stringValue ? literal(random_bytes()) : std::to_string(int(below(2'000'001)) - 1'000'000);
       entries.push_back(std::format("{{{}, {}}}", keys.back(), value));
       inserts += std::format(" r.insert({{{}, {}}});", keys.back(), value);
     }
     std::vector<std::string> probes(keys.begin(), keys.begin() + std::min(size, 60));
-    if (string_key) // near misses: one byte shorter, longer or different
+    if (stringKey) // near misses: one byte shorter, longer or different
     {
       for (int n = 0; n < std::min(size, 20); ++n)
       {
@@ -143,13 +143,13 @@ struct Program {
     }
     for (int n = 0; n < 30; ++n)
     {
-      probes.push_back(new_key());
+      probes.push_back(newKey());
     }
 
-    const std::string map = std::format("std::map<{}, {}>", type.name, value_type);
-    declarations += std::format("static const {} m{} = {{{}}};\n", map, i, join(entries));
-    declarations += std::format("NOINLINE {} r{}() {{ {} r;{} return r; }}\n", map, i, map, inserts);
-    declarations +=
+    const std::string map = std::format("std::map<{}, {}>", type.d_name, valueType);
+    d_declarations += std::format("static const {} m{} = {{{}}};\n", map, i, join(entries));
+    d_declarations += std::format("NOINLINE {} r{}() {{ {} r;{} return r; }}\n", map, i, map, inserts);
+    d_declarations +=
         std::format("NOINLINE void c{0}(const {1} &r, const {2} &k) {{\n"
                     "  auto it = m{0}.find(k); auto e = r.find(k);\n"
                     "  CK((it == m{0}.end()) == (e == r.end()));\n"
@@ -158,18 +158,18 @@ struct Program {
                     "  bool thrown = false;\n"
                     "  try {{ CK(m{0}.at(k) == e->second); }} catch (const std::out_of_range &) {{ thrown = true; }}\n"
                     "  CK(thrown == (e == r.end()));\n}}\n",
-                    i, map, type.name);
-    body += std::format("  {{ auto r = r{0}(); CK(m{0} == r); CK(m{0}.size() == r.size());\n"
-                        "    for (const {1} &k : std::vector<{1}>{{{2}}}) c{0}(r, k);\n",
-                        i, type.name, join(probes));
+                    i, map, type.d_name);
+    d_body += std::format("  {{ auto r = r{0}(); CK(m{0} == r); CK(m{0}.size() == r.size());\n"
+                          "    for (const {1} &k : std::vector<{1}>{{{2}}}) c{0}(r, k);\n",
+                          i, type.d_name, join(probes));
     for (size_t n = 0; n < probes.size(); ++n) // keys written in the source
     {
       if (n < 8 || n + 6 >= probes.size())
       {
-        body += std::format("    CK(m{0}.count({1}) == r.count({1}));\n", i, probes[n]);
+        d_body += std::format("    CK(m{0}.count({1}) == r.count({1}));\n", i, probes[n]);
       }
     }
-    body += "  }\n";
+    d_body += "  }\n";
   }
 
   std::string text() const
@@ -177,7 +177,7 @@ struct Program {
     return "#include <cstdio>\n#include <map>\n#include <stdexcept>\n#include <string>\n#include <vector>\n"
            "long bad, checks;\n#define NOINLINE __attribute__((noinline))\n"
            "#define CK(c) (++checks, (c) ? 0 : (++bad, std::printf(\"bad line %d\\n\", __LINE__)))\n" +
-           declarations + "int main() {\n" + body +
+           d_declarations + "int main() {\n" + d_body +
            "  std::printf(\"%ld checks, %ld bad\\n\", checks, bad);\n  return bad != 0;\n}\n";
   }
 };
@@ -207,7 +207,7 @@ try
   }
 
   tools::TempDir dir;
-  const std::string source = (dir.path / "fuzz.cpp").string(), exe = (dir.path / "fuzz").string();
+  const std::string source = (dir.d_path / "fuzz.cpp").string(), exe = (dir.d_path / "fuzz").string();
   std::ofstream(source) << program.text();
   setenv("MAPFOLD_REPORT", "1", 1);
   std::vector<std::string> command = {(tools::own_directory() / "clang++-mapfold").string(), "-std=c++23"};

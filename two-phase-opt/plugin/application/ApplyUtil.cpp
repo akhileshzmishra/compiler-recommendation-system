@@ -8,55 +8,55 @@ using namespace llvm;
 
 namespace airec {
 
-void ApplyUtil::report(StringRef Symbol, StringRef Kind, const ApplyResult &Result)
+void ApplyUtil::report(StringRef symbol, StringRef kind, const ApplyResult &result)
 {
-  const StringRef Outcome = Result.d_isApplied ? "applied " : "rejected ";
-  PluginUtil::report("apply", Outcome + Symbol + ": " + Kind + ", " + Result.d_message);
+  const StringRef outcome = result.d_isApplied ? "applied " : "rejected ";
+  PluginUtil::report("apply", outcome + symbol + ": " + kind + ", " + result.d_message);
 }
 
-void ApplyUtil::simplify(Function &Function, PassBuilder &PassBuilder, FunctionAnalysisManager &Analyses)
+void ApplyUtil::simplify(Function &function, PassBuilder &passBuilder, FunctionAnalysisManager &analyses)
 {
-  auto Passes = PassBuilder.buildFunctionSimplificationPipeline(OptimizationLevel::O2, ThinOrFullLTOPhase::None);
-  Analyses.invalidate(Function, PreservedAnalyses::none());
-  PreservedAnalyses Preserved = Passes.run(Function, Analyses);
-  Analyses.invalidate(Function, Preserved);
+  auto passes = passBuilder.buildFunctionSimplificationPipeline(OptimizationLevel::O2, ThinOrFullLTOPhase::None);
+  analyses.invalidate(function, PreservedAnalyses::none());
+  PreservedAnalyses preserved = passes.run(function, analyses);
+  analyses.invalidate(function, preserved);
 }
 
-void ApplyUtil::erase(Function *Function, FunctionAnalysisManager &Analyses)
+void ApplyUtil::erase(Function *function, FunctionAnalysisManager &analyses)
 {
-  Analyses.clear(*Function, Function->getName());
-  Function->eraseFromParent();
+  analyses.clear(*function, function->getName());
+  function->eraseFromParent();
 }
 
-double ApplyUtil::estimateCost(Function &Function, FunctionAnalysisManager &Analyses)
+double ApplyUtil::estimateCost(Function &function, FunctionAnalysisManager &analyses)
 {
-  const double ExtraDivisionCost = 20;
-  Analyses.invalidate(Function, PreservedAnalyses::none());
-  auto &Frequencies = Analyses.getResult<BlockFrequencyAnalysis>(Function);
-  auto &TargetInfo = Analyses.getResult<TargetIRAnalysis>(Function);
-  double Total = 0;
-  for (BasicBlock &Block : Function)
+  const double extraDivisionCost = 20;
+  analyses.invalidate(function, PreservedAnalyses::none());
+  auto &frequencies = analyses.getResult<BlockFrequencyAnalysis>(function);
+  auto &targetInfo = analyses.getResult<TargetIRAnalysis>(function);
+  double total = 0;
+  for (BasicBlock &block : function)
   {
-    for (Instruction &Inst : Block)
+    for (Instruction &inst : block)
     {
-      auto LlvmCost = TargetInfo.getInstructionCost(&Inst, TargetTransformInfo::TCK_SizeAndLatency);
-      double Cost = LlvmCost.isValid() ? double(LlvmCost.getValue().value()) : 1;
+      auto llvmCost = targetInfo.getInstructionCost(&inst, TargetTransformInfo::TCK_SizeAndLatency);
+      double cost = llvmCost.isValid() ? double(llvmCost.getValue().value()) : 1;
       // LLVM rates a division like a few additions; a real one is far slower.
-      if (Inst.isIntDivRem() && !isa<Constant>(Inst.getOperand(1)))
+      if (inst.isIntDivRem() && !isa<Constant>(inst.getOperand(1)))
       {
-        Cost += ExtraDivisionCost;
+        cost += extraDivisionCost;
       }
-      Total += Cost * Frequencies.getBlockFreq(&Block).getFrequency() / Frequencies.getEntryFreq().getFrequency();
+      total += cost * frequencies.getBlockFreq(&block).getFrequency() / frequencies.getEntryFreq().getFrequency();
     }
   }
-  return Total;
+  return total;
 }
 
-std::string ApplyUtil::describeCosts(double Before, double After)
+std::string ApplyUtil::describeCosts(double before, double after)
 {
-  std::string Text;
-  raw_string_ostream(Text) << format("%.1f to %.1f", Before, After);
-  return Text;
+  std::string text;
+  raw_string_ostream(text) << format("%.1f to %.1f", before, after);
+  return text;
 }
 
 } // namespace airec

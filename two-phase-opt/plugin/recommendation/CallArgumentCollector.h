@@ -10,14 +10,14 @@ namespace airec {
 
 class CallArgumentCollector : public clang::RecursiveASTVisitor<CallArgumentCollector> {
 public:
-  explicit CallArgumentCollector(clang::ASTContext &Context) : d_context(Context) {}
+  explicit CallArgumentCollector(clang::ASTContext &context) : d_context(context) {}
 
   // Called by Clang for every call; the name is fixed.
-  bool VisitCallExpr(clang::CallExpr *Call);
+  bool VisitCallExpr(clang::CallExpr *call);
 
   // Adds "calls_in_file" and "constant_arguments", as {"param": {"value": count}},
   // if the function is called in this file.
-  void describeCalls(const clang::FunctionDecl *Function, llvm::json::Object &Description) const;
+  void describeCalls(const clang::FunctionDecl *function, llvm::json::Object &description) const;
 
 private:
   using ValueCounts = std::map<int64_t, int64_t>;

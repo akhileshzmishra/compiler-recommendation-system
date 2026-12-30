@@ -6,51 +6,51 @@ namespace json = llvm::json;
 
 namespace airec {
 
-bool CallArgumentCollector::VisitCallExpr(CallExpr *Call)
+bool CallArgumentCollector::VisitCallExpr(CallExpr *call)
 {
-  const FunctionDecl *Callee = Call->getDirectCallee();
-  if (!Callee || Call->isTypeDependent() || Call->isValueDependent() || isa<CXXOperatorCallExpr>(Call))
+  const FunctionDecl *callee = call->getDirectCallee();
+  if (!callee || call->isTypeDependent() || call->isValueDependent() || isa<CXXOperatorCallExpr>(call))
   {
     return true;
   }
-  FunctionCalls &Calls = d_callsByFunction[Callee->getCanonicalDecl()];
-  ++Calls.d_callCount;
-  for (unsigned Index = 0; Index < Call->getNumArgs(); Index++)
+  FunctionCalls &calls = d_callsByFunction[callee->getCanonicalDecl()];
+  ++calls.d_callCount;
+  for (unsigned index = 0; index < call->getNumArgs(); index++)
   {
-    const Expr *Argument = Call->getArg(Index);
-    Expr::EvalResult Evaluated;
-    if (Argument->getType()->isIntegralOrEnumerationType() && !Argument->isValueDependent() &&
-        Argument->EvaluateAsInt(Evaluated, d_context) && Evaluated.Val.getInt().getSignificantBits() <= 64)
+    const Expr *argument = call->getArg(index);
+    Expr::EvalResult evaluated;
+    if (argument->getType()->isIntegralOrEnumerationType() && !argument->isValueDependent() &&
+        argument->EvaluateAsInt(evaluated, d_context) && evaluated.Val.getInt().getSignificantBits() <= 64)
     {
       // Unsigned values from 2^63 on, such as std::string::npos, wrap to negative ones.
-      const llvm::APSInt Value = Evaluated.Val.getInt().extOrTrunc(64);
-      ++Calls.d_constantArguments[Index][Value.getSExtValue()];
+      const llvm::APSInt value = evaluated.Val.getInt().extOrTrunc(64);
+      ++calls.d_constantArguments[index][value.getSExtValue()];
     }
   }
   return true;
 }
 
-void CallArgumentCollector::describeCalls(const FunctionDecl *Function, json::Object &Description) const
+void CallArgumentCollector::describeCalls(const FunctionDecl *function, json::Object &description) const
 {
-  auto Found = d_callsByFunction.find(Function);
-  if (Found == d_callsByFunction.end())
+  auto found = d_callsByFunction.find(function);
+  if (found == d_callsByFunction.end())
   {
     return;
   }
-  json::Object ConstantArguments;
-  for (auto &[Index, Counts] : Found->second.d_constantArguments)
+  json::Object constantArguments;
+  for (auto &[index, counts] : found->second.d_constantArguments)
   {
-    json::Object CountOfValue;
-    for (auto &[Argument, Count] : Counts)
+    json::Object countOfValue;
+    for (auto &[argument, count] : counts)
     {
-      CountOfValue[std::to_string(Argument)] = Count;
+      countOfValue[std::to_string(argument)] = count;
     }
-    ConstantArguments[std::to_string(Index)] = std::move(CountOfValue);
+    constantArguments[std::to_string(index)] = std::move(countOfValue);
   }
-  Description["calls_in_file"] = Found->second.d_callCount;
-  if (!ConstantArguments.empty())
+  description["calls_in_file"] = found->second.d_callCount;
+  if (!constantArguments.empty())
   {
-    Description["constant_arguments"] = std::move(ConstantArguments);
+    description["constant_arguments"] = std::move(constantArguments);
   }
 }
 

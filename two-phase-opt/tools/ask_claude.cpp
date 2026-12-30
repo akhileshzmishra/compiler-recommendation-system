@@ -7,13 +7,13 @@
 
 static int answerPrompt()
 {
-  ClaudeOptions O;
-  O.Model = getenvOr("AIREC_CLAUDE_MODEL", O.Model);
-  O.Effort = getenvOr("AIREC_CLAUDE_EFFORT", O.Effort);
-  O.Url = getenvOr("AIREC_CLAUDE_URL", O.Url);
-  ClaudeAnswer A = askClaude(std::string(std::istreambuf_iterator<char>(std::cin), {}), O);
-  std::cout << A.Text;
-  std::cerr << "answered by " << A.Model << ", usage " << A.Usage.dump() << "\n";
+  ClaudeOptions o;
+  o.d_model = getenvOr("AIREC_CLAUDE_MODEL", o.d_model);
+  o.d_effort = getenvOr("AIREC_CLAUDE_EFFORT", o.d_effort);
+  o.d_url = getenvOr("AIREC_CLAUDE_URL", o.d_url);
+  ClaudeAnswer a = askClaude(std::string(std::istreambuf_iterator<char>(std::cin), {}), o);
+  std::cout << a.d_text;
+  std::cerr << "answered by " << a.d_model << ", usage " << a.d_usage.dump() << "\n";
   return 0;
 }
 

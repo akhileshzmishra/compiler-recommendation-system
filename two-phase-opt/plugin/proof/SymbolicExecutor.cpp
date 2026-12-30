@@ -8,461 +8,461 @@ using namespace llvm;
 
 namespace airec {
 
-bool SymbolicExecutor::fail(const Twine &Reason)
+bool SymbolicExecutor::fail(const Twine &reason)
 {
   if (d_failureReason.empty())
   {
-    d_failureReason = Reason.str();
+    d_failureReason = reason.str();
   }
   return false;
 }
 
-z3::expr SymbolicExecutor::makeConstant(const APInt &Value)
+z3::expr SymbolicExecutor::makeConstant(const APInt &value)
 {
-  SmallString<32> Digits;
-  Value.toStringUnsigned(Digits);
-  return d_context.bv_val(Digits.c_str(), Value.getBitWidth());
+  SmallString<32> digits;
+  value.toStringUnsigned(digits);
+  return d_context.bv_val(digits.c_str(), value.getBitWidth());
 }
 
-z3::check_result SymbolicExecutor::checkSatisfiable(const z3::expr &Condition)
+z3::check_result SymbolicExecutor::checkSatisfiable(const z3::expr &condition)
 {
-  z3::solver Solver(d_context, "QF_BV");
-  Solver.set("rlimit", d_solverLimit);
-  Solver.add(Condition);
-  return Solver.check();
+  z3::solver solver(d_context, "QF_BV");
+  solver.set("rlimit", d_solverLimit);
+  solver.add(condition);
+  return solver.check();
 }
 
-bool SymbolicExecutor::lookUp(const ValueMap &Values, Value *Operand, std::optional<SymbolicValue> &Result)
+bool SymbolicExecutor::lookUp(const ValueMap &values, Value *operand, std::optional<SymbolicValue> &result)
 {
-  if (auto *Literal = dyn_cast<ConstantInt>(Operand))
+  if (auto *literal = dyn_cast<ConstantInt>(operand))
   {
-    Result.emplace(SymbolicValue{makeConstant(Literal->getValue()), d_false});
+    result.emplace(SymbolicValue{makeConstant(literal->getValue()), d_false});
     return true;
   }
-  if (isa<PoisonValue>(Operand))
+  if (isa<PoisonValue>(operand))
   {
-    Result.emplace(SymbolicValue{d_context.bv_val(0, Operand->getType()->getIntegerBitWidth()), d_true});
+    result.emplace(SymbolicValue{d_context.bv_val(0, operand->getType()->getIntegerBitWidth()), d_true});
     return true;
   }
-  auto Found = Values.find(Operand);
-  if (Found == Values.end())
+  auto found = values.find(operand);
+  if (found == values.end())
   {
     return fail("an unsupported value");
   }
-  Result.emplace(Found->second);
+  result.emplace(found->second);
   return true;
 }
 
-z3::expr SymbolicExecutor::countOnes(z3::expr Value, unsigned Width)
+z3::expr SymbolicExecutor::countOnes(z3::expr value, unsigned width)
 {
-  z3::expr Count = d_context.bv_val(0, Width);
-  for (unsigned Bit = 0; Bit < Width; Bit++)
+  z3::expr count = d_context.bv_val(0, width);
+  for (unsigned bit = 0; bit < width; bit++)
   {
-    Count = Count + (Width > 1 ? z3::zext(Value.extract(Bit, Bit), Width - 1) : Value);
+    count = count + (width > 1 ? z3::zext(value.extract(bit, bit), width - 1) : value);
   }
-  return Count;
+  return count;
 }
 
-z3::expr SymbolicExecutor::countZeros(z3::expr Value, unsigned Width, bool Leading)
+z3::expr SymbolicExecutor::countZeros(z3::expr value, unsigned width, bool leading)
 {
-  z3::expr Count = d_context.bv_val(Width, Width);
-  for (unsigned Step = 0; Step < Width; Step++)
+  z3::expr count = d_context.bv_val(width, width);
+  for (unsigned step = 0; step < width; step++)
   {
-    unsigned Bit = Leading ? Step : Width - 1 - Step;
-    Count = z3::ite(Value.extract(Bit, Bit) == d_context.bv_val(1, 1),
-                    d_context.bv_val(Leading ? Width - 1 - Bit : Bit, Width), Count);
+    unsigned bit = leading ? step : width - 1 - step;
+    count = z3::ite(value.extract(bit, bit) == d_context.bv_val(1, 1),
+                    d_context.bv_val(leading ? width - 1 - bit : bit, width), count);
   }
-  return Count;
+  return count;
 }
 
-bool SymbolicExecutor::run(Function *Subject)
+bool SymbolicExecutor::run(Function *subject)
 {
-  std::vector<PathState> Pending;
-  PathState Initial{&Subject->getEntryBlock(), nullptr, {}, d_true, d_false};
-  for (unsigned Index = 0; Index < d_arguments.size(); Index++)
+  std::vector<PathState> pending;
+  PathState initial{&subject->getEntryBlock(), nullptr, {}, d_true, d_false};
+  for (unsigned index = 0; index < d_arguments.size(); index++)
   {
-    Initial.d_values.insert({Subject->getArg(Index), SymbolicValue{d_arguments[Index], d_false}});
+    initial.d_values.insert({subject->getArg(index), SymbolicValue{d_arguments[index], d_false}});
   }
-  Pending.push_back(Initial);
-  unsigned VisitedBlocks = 0;
-  while (!Pending.empty())
+  pending.push_back(initial);
+  unsigned visitedBlocks = 0;
+  while (!pending.empty())
   {
-    PathState Path = Pending.back();
-    Pending.pop_back();
-    if (++VisitedBlocks > 3000 || d_outcomes.size() > 600)
+    PathState path = pending.back();
+    pending.pop_back();
+    if (++visitedBlocks > 3000 || d_outcomes.size() > 600)
     {
       return fail("too many paths, or a loop that may not end");
     }
-    std::vector<std::pair<Value *, SymbolicValue>> PhiValues;
-    for (PHINode &Phi : Path.d_block->phis())
+    std::vector<std::pair<Value *, SymbolicValue>> phiValues;
+    for (PHINode &phi : path.d_block->phis())
     {
-      std::optional<SymbolicValue> Incoming;
-      if (!Phi.getType()->isIntegerTy())
+      std::optional<SymbolicValue> incoming;
+      if (!phi.getType()->isIntegerTy())
       {
         return fail("non-integer data");
       }
-      if (!lookUp(Path.d_values, Phi.getIncomingValueForBlock(Path.d_previousBlock), Incoming))
+      if (!lookUp(path.d_values, phi.getIncomingValueForBlock(path.d_previousBlock), incoming))
       {
         return false;
       }
-      PhiValues.push_back({&Phi, *Incoming});
+      phiValues.push_back({&phi, *incoming});
     }
-    auto assign = [&](Value *Target, SymbolicValue Result) {
-      Result.d_value = Result.d_value.simplify();
-      Result.d_isPoison = Result.d_isPoison.simplify();
-      Path.d_values.erase(Target);
-      Path.d_values.insert({Target, Result});
+    auto assign = [&](Value *target, SymbolicValue result) {
+      result.d_value = result.d_value.simplify();
+      result.d_isPoison = result.d_isPoison.simplify();
+      path.d_values.erase(target);
+      path.d_values.insert({target, result});
     };
-    for (auto &[Phi, Incoming] : PhiValues)
+    for (auto &[phi, incoming] : phiValues)
     {
-      assign(Phi, Incoming);
+      assign(phi, incoming);
     }
-    auto followBranch = [&](BasicBlock *Successor, z3::expr Condition) {
-      PathState Next = Path;
-      Next.d_previousBlock = Path.d_block;
-      Next.d_block = Successor;
-      Next.d_condition = (Path.d_condition && Condition).simplify();
-      z3::check_result Reachable = checkSatisfiable(Next.d_condition && !Next.d_isUndefined);
-      if (Reachable == z3::unknown)
+    auto followBranch = [&](BasicBlock *successor, z3::expr condition) {
+      PathState next = path;
+      next.d_previousBlock = path.d_block;
+      next.d_block = successor;
+      next.d_condition = (path.d_condition && condition).simplify();
+      z3::check_result reachable = checkSatisfiable(next.d_condition && !next.d_isUndefined);
+      if (reachable == z3::unknown)
       {
         return fail("the solver could not decide within its limit");
       }
-      if (Reachable == z3::sat)
+      if (reachable == z3::sat)
       {
-        Pending.push_back(std::move(Next));
+        pending.push_back(std::move(next));
       }
       return true;
     };
-    for (Instruction &Inst : *Path.d_block)
+    for (Instruction &inst : *path.d_block)
     {
-      if (isa<PHINode>(Inst) || isa<DbgInfoIntrinsic>(Inst))
+      if (isa<PHINode>(inst) || isa<DbgInfoIntrinsic>(inst))
       {
         continue;
       }
-      if (auto *Return = dyn_cast<ReturnInst>(&Inst))
+      if (auto *returnInst = dyn_cast<ReturnInst>(&inst))
       {
-        std::optional<SymbolicValue> Returned;
-        if (!lookUp(Path.d_values, Return->getReturnValue(), Returned))
+        std::optional<SymbolicValue> returned;
+        if (!lookUp(path.d_values, returnInst->getReturnValue(), returned))
         {
           return false;
         }
-        d_outcomes.push_back({Path.d_condition, Path.d_isUndefined, Returned});
+        d_outcomes.push_back({path.d_condition, path.d_isUndefined, returned});
         break;
       }
-      if (isa<UnreachableInst>(Inst))
+      if (isa<UnreachableInst>(inst))
       {
-        d_outcomes.push_back({Path.d_condition, d_true, {}});
+        d_outcomes.push_back({path.d_condition, d_true, {}});
         break;
       }
-      std::optional<SymbolicValue> First, Second, Third; // the operands
-      if (auto *Branch = dyn_cast<BranchInst>(&Inst))
+      std::optional<SymbolicValue> first, second, third; // the operands
+      if (auto *branch = dyn_cast<BranchInst>(&inst))
       {
-        if (Branch->isUnconditional())
+        if (branch->isUnconditional())
         {
-          if (!followBranch(Branch->getSuccessor(0), d_true))
+          if (!followBranch(branch->getSuccessor(0), d_true))
           {
             return false;
           }
           break;
         }
-        if (!lookUp(Path.d_values, Branch->getCondition(), First))
+        if (!lookUp(path.d_values, branch->getCondition(), first))
         {
           return false;
         }
-        Path.d_isUndefined = Path.d_isUndefined || First->d_isPoison;
-        if (!followBranch(Branch->getSuccessor(0), First->d_value == d_context.bv_val(1, 1)) ||
-            !followBranch(Branch->getSuccessor(1), First->d_value == d_context.bv_val(0, 1)))
+        path.d_isUndefined = path.d_isUndefined || first->d_isPoison;
+        if (!followBranch(branch->getSuccessor(0), first->d_value == d_context.bv_val(1, 1)) ||
+            !followBranch(branch->getSuccessor(1), first->d_value == d_context.bv_val(0, 1)))
         {
           return false;
         }
         // Keep the undefined part so that a candidate cannot hide it.
-        d_outcomes.push_back({Path.d_condition && First->d_isPoison, d_true, {}});
+        d_outcomes.push_back({path.d_condition && first->d_isPoison, d_true, {}});
         break;
       }
-      if (auto *Switch = dyn_cast<SwitchInst>(&Inst))
+      if (auto *switchInst = dyn_cast<SwitchInst>(&inst))
       {
-        if (!lookUp(Path.d_values, Switch->getCondition(), First))
+        if (!lookUp(path.d_values, switchInst->getCondition(), first))
         {
           return false;
         }
-        Path.d_isUndefined = Path.d_isUndefined || First->d_isPoison;
-        z3::expr NoCaseMatches = d_true;
-        for (auto &Case : Switch->cases())
+        path.d_isUndefined = path.d_isUndefined || first->d_isPoison;
+        z3::expr noCaseMatches = d_true;
+        for (auto &switchCase : switchInst->cases())
         {
-          z3::expr Matches = First->d_value == makeConstant(Case.getCaseValue()->getValue());
-          NoCaseMatches = NoCaseMatches && !Matches;
-          if (!followBranch(Case.getCaseSuccessor(), Matches))
+          z3::expr matches = first->d_value == makeConstant(switchCase.getCaseValue()->getValue());
+          noCaseMatches = noCaseMatches && !matches;
+          if (!followBranch(switchCase.getCaseSuccessor(), matches))
           {
             return false;
           }
         }
-        if (!followBranch(Switch->getDefaultDest(), NoCaseMatches))
+        if (!followBranch(switchInst->getDefaultDest(), noCaseMatches))
         {
           return false;
         }
-        d_outcomes.push_back({Path.d_condition && First->d_isPoison, d_true, {}});
+        d_outcomes.push_back({path.d_condition && first->d_isPoison, d_true, {}});
         break;
       }
-      if (auto *Assume = dyn_cast<AssumeInst>(&Inst))
+      if (auto *assume = dyn_cast<AssumeInst>(&inst))
       {
-        if (Assume->hasOperandBundles() || !lookUp(Path.d_values, Assume->getArgOperand(0), First))
+        if (assume->hasOperandBundles() || !lookUp(path.d_values, assume->getArgOperand(0), first))
         {
           return fail("an unsupported assumption");
         }
-        Path.d_isUndefined = Path.d_isUndefined || First->d_isPoison || First->d_value != d_context.bv_val(1, 1);
+        path.d_isUndefined = path.d_isUndefined || first->d_isPoison || first->d_value != d_context.bv_val(1, 1);
         continue;
       }
-      if (!Inst.getType()->isIntegerTy() || Inst.getType()->getIntegerBitWidth() > 64)
+      if (!inst.getType()->isIntegerTy() || inst.getType()->getIntegerBitWidth() > 64)
       {
-        return fail(Twine("an unsupported operation (") + Inst.getOpcodeName() + ")");
+        return fail(Twine("an unsupported operation (") + inst.getOpcodeName() + ")");
       }
-      for (Value *Operand : Inst.operands())
+      for (Value *operand : inst.operands())
       {
-        if (!isa<Function>(Operand) && !Operand->getType()->isIntegerTy())
+        if (!isa<Function>(operand) && !operand->getType()->isIntegerTy())
         {
-          return fail(Twine("an unsupported operation (") + Inst.getOpcodeName() + ")");
+          return fail(Twine("an unsupported operation (") + inst.getOpcodeName() + ")");
         }
       }
-      unsigned Width = Inst.getType()->getIntegerBitWidth();
-      auto lookUpOperand = [&](unsigned Index, std::optional<SymbolicValue> &Result) {
-        return Inst.getNumOperands() <= Index || isa<Function>(Inst.getOperand(Index)) ||
-               lookUp(Path.d_values, Inst.getOperand(Index), Result);
+      unsigned width = inst.getType()->getIntegerBitWidth();
+      auto lookUpOperand = [&](unsigned index, std::optional<SymbolicValue> &result) {
+        return inst.getNumOperands() <= index || isa<Function>(inst.getOperand(index)) ||
+               lookUp(path.d_values, inst.getOperand(index), result);
       };
-      if (!lookUpOperand(0, First) || !lookUpOperand(1, Second) || !lookUpOperand(2, Third))
+      if (!lookUpOperand(0, first) || !lookUpOperand(1, second) || !lookUpOperand(2, third))
       {
         return false;
       }
-      if (auto *Binary = dyn_cast<BinaryOperator>(&Inst))
+      if (auto *binary = dyn_cast<BinaryOperator>(&inst))
       {
-        z3::expr Left = First->d_value, Right = Second->d_value, Result = Left;
-        z3::expr IsPoison = First->d_isPoison || Second->d_isPoison;
-        bool NoSignedWrap = false, NoUnsignedWrap = false, IsExact = false;
-        if (auto *Overflowing = dyn_cast<OverflowingBinaryOperator>(&Inst))
+        z3::expr left = first->d_value, right = second->d_value, result = left;
+        z3::expr isPoison = first->d_isPoison || second->d_isPoison;
+        bool noSignedWrap = false, noUnsignedWrap = false, isExact = false;
+        if (auto *overflowing = dyn_cast<OverflowingBinaryOperator>(&inst))
         {
-          NoSignedWrap = Overflowing->hasNoSignedWrap(), NoUnsignedWrap = Overflowing->hasNoUnsignedWrap();
+          noSignedWrap = overflowing->hasNoSignedWrap(), noUnsignedWrap = overflowing->hasNoUnsignedWrap();
         }
-        if (auto *PossiblyExact = dyn_cast<PossiblyExactOperator>(&Inst))
+        if (auto *possiblyExact = dyn_cast<PossiblyExactOperator>(&inst))
         {
-          IsExact = PossiblyExact->isExact();
+          isExact = possiblyExact->isExact();
         }
         // Overflow is checked by redoing the operation at twice the width.
-        auto checkOverflow = [&](bool Signed, auto Operation) {
-          z3::expr WideLeft = Signed ? z3::sext(Left, Width) : z3::zext(Left, Width);
-          z3::expr WideRight = Signed ? z3::sext(Right, Width) : z3::zext(Right, Width);
-          IsPoison = IsPoison ||
-                     Operation(WideLeft, WideRight) != (Signed ? z3::sext(Result, Width) : z3::zext(Result, Width));
+        auto checkOverflow = [&](bool isSigned, auto operation) {
+          z3::expr wideLeft = isSigned ? z3::sext(left, width) : z3::zext(left, width);
+          z3::expr wideRight = isSigned ? z3::sext(right, width) : z3::zext(right, width);
+          isPoison = isPoison ||
+                     operation(wideLeft, wideRight) != (isSigned ? z3::sext(result, width) : z3::zext(result, width));
         };
-        auto applyWrapping = [&](auto Operation) {
-          Result = Operation(Left, Right);
-          if (NoSignedWrap)
+        auto applyWrapping = [&](auto operation) {
+          result = operation(left, right);
+          if (noSignedWrap)
           {
-            checkOverflow(true, Operation);
+            checkOverflow(true, operation);
           }
-          if (NoUnsignedWrap)
+          if (noUnsignedWrap)
           {
-            checkOverflow(false, Operation);
+            checkOverflow(false, operation);
           }
         };
-        switch (Binary->getOpcode())
+        switch (binary->getOpcode())
         {
-        case Instruction::Add: applyWrapping([](z3::expr A, z3::expr B) { return A + B; }); break;
-        case Instruction::Sub: applyWrapping([](z3::expr A, z3::expr B) { return A - B; }); break;
-        case Instruction::Mul: applyWrapping([](z3::expr A, z3::expr B) { return A * B; }); break;
-        case Instruction::And: Result = Left & Right; break;
+        case Instruction::Add: applyWrapping([](z3::expr a, z3::expr b) { return a + b; }); break;
+        case Instruction::Sub: applyWrapping([](z3::expr a, z3::expr b) { return a - b; }); break;
+        case Instruction::Mul: applyWrapping([](z3::expr a, z3::expr b) { return a * b; }); break;
+        case Instruction::And: result = left & right; break;
         case Instruction::Or:
-          Result = Left | Right;
-          if (cast<PossiblyDisjointInst>(Inst).isDisjoint())
+          result = left | right;
+          if (cast<PossiblyDisjointInst>(inst).isDisjoint())
           {
-            IsPoison = IsPoison || (Left & Right) != d_context.bv_val(0, Width);
+            isPoison = isPoison || (left & right) != d_context.bv_val(0, width);
           }
           break;
-        case Instruction::Xor: Result = Left ^ Right; break;
+        case Instruction::Xor: result = left ^ right; break;
         case Instruction::Shl:
-          Result = z3::shl(Left, Right);
-          IsPoison = IsPoison || z3::uge(Right, d_context.bv_val(Width, Width));
-          if (NoSignedWrap)
+          result = z3::shl(left, right);
+          isPoison = isPoison || z3::uge(right, d_context.bv_val(width, width));
+          if (noSignedWrap)
           {
-            IsPoison = IsPoison || z3::ashr(Result, Right) != Left;
+            isPoison = isPoison || z3::ashr(result, right) != left;
           }
-          if (NoUnsignedWrap)
+          if (noUnsignedWrap)
           {
-            IsPoison = IsPoison || z3::lshr(Result, Right) != Left;
+            isPoison = isPoison || z3::lshr(result, right) != left;
           }
           break;
         case Instruction::LShr:
         case Instruction::AShr:
-          Result = Binary->getOpcode() == Instruction::LShr ? z3::lshr(Left, Right) : z3::ashr(Left, Right);
-          IsPoison = IsPoison || z3::uge(Right, d_context.bv_val(Width, Width));
-          if (IsExact)
+          result = binary->getOpcode() == Instruction::LShr ? z3::lshr(left, right) : z3::ashr(left, right);
+          isPoison = isPoison || z3::uge(right, d_context.bv_val(width, width));
+          if (isExact)
           {
-            IsPoison = IsPoison || z3::shl(Result, Right) != Left;
+            isPoison = isPoison || z3::shl(result, right) != left;
           }
           break;
         default: {
-          bool Signed = Binary->getOpcode() == Instruction::SDiv || Binary->getOpcode() == Instruction::SRem;
-          Path.d_isUndefined = Path.d_isUndefined || Second->d_isPoison || Right == d_context.bv_val(0, Width);
-          if (Signed)
+          bool isSigned = binary->getOpcode() == Instruction::SDiv || binary->getOpcode() == Instruction::SRem;
+          path.d_isUndefined = path.d_isUndefined || second->d_isPoison || right == d_context.bv_val(0, width);
+          if (isSigned)
           {
-            Path.d_isUndefined = Path.d_isUndefined || First->d_isPoison ||
-                                 (Left == makeConstant(APInt::getSignedMinValue(Width)) &&
-                                  Right == makeConstant(APInt::getAllOnes(Width)));
+            path.d_isUndefined = path.d_isUndefined || first->d_isPoison ||
+                                 (left == makeConstant(APInt::getSignedMinValue(width)) &&
+                                  right == makeConstant(APInt::getAllOnes(width)));
           }
-          switch (Binary->getOpcode())
+          switch (binary->getOpcode())
           {
-          case Instruction::UDiv: Result = z3::udiv(Left, Right); break;
-          case Instruction::URem: Result = z3::urem(Left, Right); break;
-          case Instruction::SDiv: Result = Left / Right; break;
-          case Instruction::SRem: Result = z3::srem(Left, Right); break;
+          case Instruction::UDiv: result = z3::udiv(left, right); break;
+          case Instruction::URem: result = z3::urem(left, right); break;
+          case Instruction::SDiv: result = left / right; break;
+          case Instruction::SRem: result = z3::srem(left, right); break;
           default: return fail("an unsupported operation");
           }
-          if (IsExact)
+          if (isExact)
           {
-            IsPoison = IsPoison || Result * Right != Left;
+            isPoison = isPoison || result * right != left;
           }
         }
         }
         // A shift by an out-of-range amount at width 1 or 2^k still compares correctly
         // because Z3 defines it; the poison flag above already covers it.
-        assign(&Inst, {Result, IsPoison});
+        assign(&inst, {result, isPoison});
       }
-      else if (auto *Compare = dyn_cast<ICmpInst>(&Inst))
+      else if (auto *compare = dyn_cast<ICmpInst>(&inst))
       {
-        z3::expr Left = First->d_value, Right = Second->d_value, Holds = Left == Right;
-        switch (Compare->getPredicate())
+        z3::expr left = first->d_value, right = second->d_value, holds = left == right;
+        switch (compare->getPredicate())
         {
         case ICmpInst::ICMP_EQ: break;
-        case ICmpInst::ICMP_NE: Holds = Left != Right; break;
-        case ICmpInst::ICMP_UGT: Holds = z3::ugt(Left, Right); break;
-        case ICmpInst::ICMP_UGE: Holds = z3::uge(Left, Right); break;
-        case ICmpInst::ICMP_ULT: Holds = z3::ult(Left, Right); break;
-        case ICmpInst::ICMP_ULE: Holds = z3::ule(Left, Right); break;
-        case ICmpInst::ICMP_SGT: Holds = Left > Right; break;
-        case ICmpInst::ICMP_SGE: Holds = Left >= Right; break;
-        case ICmpInst::ICMP_SLT: Holds = Left < Right; break;
-        default: Holds = Left <= Right; break;
+        case ICmpInst::ICMP_NE: holds = left != right; break;
+        case ICmpInst::ICMP_UGT: holds = z3::ugt(left, right); break;
+        case ICmpInst::ICMP_UGE: holds = z3::uge(left, right); break;
+        case ICmpInst::ICMP_ULT: holds = z3::ult(left, right); break;
+        case ICmpInst::ICMP_ULE: holds = z3::ule(left, right); break;
+        case ICmpInst::ICMP_SGT: holds = left > right; break;
+        case ICmpInst::ICMP_SGE: holds = left >= right; break;
+        case ICmpInst::ICMP_SLT: holds = left < right; break;
+        default: holds = left <= right; break;
         }
-        z3::expr IsPoison = First->d_isPoison || Second->d_isPoison;
-        unsigned SignBit = Left.get_sort().bv_size() - 1;
-        if (Compare->hasSameSign())
+        z3::expr isPoison = first->d_isPoison || second->d_isPoison;
+        unsigned signBit = left.get_sort().bv_size() - 1;
+        if (compare->hasSameSign())
         {
-          IsPoison = IsPoison || Left.extract(SignBit, SignBit) != Right.extract(SignBit, SignBit);
+          isPoison = isPoison || left.extract(signBit, signBit) != right.extract(signBit, signBit);
         }
-        assign(&Inst, {boolToBit(Holds), IsPoison});
+        assign(&inst, {boolToBit(holds), isPoison});
       }
-      else if (isa<SelectInst>(Inst))
+      else if (isa<SelectInst>(inst))
       {
-        z3::expr Condition = First->d_value == d_context.bv_val(1, 1);
-        assign(&Inst, {z3::ite(Condition, Second->d_value, Third->d_value),
-                       First->d_isPoison || z3::ite(Condition, Second->d_isPoison, Third->d_isPoison)});
+        z3::expr condition = first->d_value == d_context.bv_val(1, 1);
+        assign(&inst, {z3::ite(condition, second->d_value, third->d_value),
+                       first->d_isPoison || z3::ite(condition, second->d_isPoison, third->d_isPoison)});
       }
-      else if (isa<ZExtInst>(Inst))
+      else if (isa<ZExtInst>(inst))
       {
-        unsigned SourceWidth = First->d_value.get_sort().bv_size();
-        assign(&Inst,
-               {z3::zext(First->d_value, Width - SourceWidth),
-                Inst.hasNonNeg() ? First->d_isPoison || First->d_value.extract(SourceWidth - 1, SourceWidth - 1) ==
+        unsigned sourceWidth = first->d_value.get_sort().bv_size();
+        assign(&inst,
+               {z3::zext(first->d_value, width - sourceWidth),
+                inst.hasNonNeg() ? first->d_isPoison || first->d_value.extract(sourceWidth - 1, sourceWidth - 1) ==
                                                             d_context.bv_val(1, 1)
-                                 : First->d_isPoison});
+                                 : first->d_isPoison});
       }
-      else if (isa<SExtInst>(Inst))
+      else if (isa<SExtInst>(inst))
       {
-        assign(&Inst, {z3::sext(First->d_value, Width - First->d_value.get_sort().bv_size()), First->d_isPoison});
+        assign(&inst, {z3::sext(first->d_value, width - first->d_value.get_sort().bv_size()), first->d_isPoison});
       }
-      else if (auto *Truncate = dyn_cast<TruncInst>(&Inst))
+      else if (auto *truncate = dyn_cast<TruncInst>(&inst))
       {
-        unsigned SourceWidth = First->d_value.get_sort().bv_size();
-        z3::expr Result = First->d_value.extract(Width - 1, 0), IsPoison = First->d_isPoison;
-        if (Truncate->hasNoUnsignedWrap())
+        unsigned sourceWidth = first->d_value.get_sort().bv_size();
+        z3::expr result = first->d_value.extract(width - 1, 0), isPoison = first->d_isPoison;
+        if (truncate->hasNoUnsignedWrap())
         {
-          IsPoison = IsPoison || z3::zext(Result, SourceWidth - Width) != First->d_value;
+          isPoison = isPoison || z3::zext(result, sourceWidth - width) != first->d_value;
         }
-        if (Truncate->hasNoSignedWrap())
+        if (truncate->hasNoSignedWrap())
         {
-          IsPoison = IsPoison || z3::sext(Result, SourceWidth - Width) != First->d_value;
+          isPoison = isPoison || z3::sext(result, sourceWidth - width) != first->d_value;
         }
-        assign(&Inst, {Result, IsPoison});
+        assign(&inst, {result, isPoison});
       }
-      else if (auto *IntrinsicCall = dyn_cast<IntrinsicInst>(&Inst))
+      else if (auto *intrinsicCall = dyn_cast<IntrinsicInst>(&inst))
       {
-        z3::expr Operand = First->d_value;
+        z3::expr operand = first->d_value;
         // The second argument of abs, ctlz and cttz: the special case is poison.
-        bool SpecialCaseIsPoison = Second && IntrinsicCall->arg_size() == 2 &&
-                                   Second->d_value.get_sort().bv_size() == 1 && Width != 1 &&
-                                   z3::eq(Second->d_value.simplify(), d_context.bv_val(1, 1));
-        z3::expr IsPoison = First->d_isPoison || (Second ? Second->d_isPoison : d_false) ||
-                            (IntrinsicCall->arg_size() > 2 && Third ? Third->d_isPoison : d_false);
-        z3::expr IsZero = Operand == d_context.bv_val(0, Operand.get_sort().bv_size());
-        switch (IntrinsicCall->getIntrinsicID())
+        bool specialCaseIsPoison = second && intrinsicCall->arg_size() == 2 &&
+                                   second->d_value.get_sort().bv_size() == 1 && width != 1 &&
+                                   z3::eq(second->d_value.simplify(), d_context.bv_val(1, 1));
+        z3::expr isPoison = first->d_isPoison || (second ? second->d_isPoison : d_false) ||
+                            (intrinsicCall->arg_size() > 2 && third ? third->d_isPoison : d_false);
+        z3::expr isZero = operand == d_context.bv_val(0, operand.get_sort().bv_size());
+        switch (intrinsicCall->getIntrinsicID())
         {
-        case Intrinsic::ctpop: assign(&Inst, {countOnes(Operand, Width), IsPoison}); break;
+        case Intrinsic::ctpop: assign(&inst, {countOnes(operand, width), isPoison}); break;
         case Intrinsic::ctlz:
         case Intrinsic::cttz:
-          assign(&Inst, {countZeros(Operand, Width, IntrinsicCall->getIntrinsicID() == Intrinsic::ctlz),
-                         SpecialCaseIsPoison ? IsPoison || IsZero : IsPoison});
+          assign(&inst, {countZeros(operand, width, intrinsicCall->getIntrinsicID() == Intrinsic::ctlz),
+                         specialCaseIsPoison ? isPoison || isZero : isPoison});
           break;
         case Intrinsic::umin:
-          assign(&Inst, {z3::ite(z3::ult(Operand, Second->d_value), Operand, Second->d_value), IsPoison});
+          assign(&inst, {z3::ite(z3::ult(operand, second->d_value), operand, second->d_value), isPoison});
           break;
         case Intrinsic::umax:
-          assign(&Inst, {z3::ite(z3::ugt(Operand, Second->d_value), Operand, Second->d_value), IsPoison});
+          assign(&inst, {z3::ite(z3::ugt(operand, second->d_value), operand, second->d_value), isPoison});
           break;
         case Intrinsic::smin:
-          assign(&Inst, {z3::ite(Operand < Second->d_value, Operand, Second->d_value), IsPoison});
+          assign(&inst, {z3::ite(operand < second->d_value, operand, second->d_value), isPoison});
           break;
         case Intrinsic::smax:
-          assign(&Inst, {z3::ite(Operand > Second->d_value, Operand, Second->d_value), IsPoison});
+          assign(&inst, {z3::ite(operand > second->d_value, operand, second->d_value), isPoison});
           break;
         case Intrinsic::abs:
-          assign(&Inst, {z3::ite(Operand < d_context.bv_val(0, Width), -Operand, Operand),
-                         SpecialCaseIsPoison ? IsPoison || Operand == makeConstant(APInt::getSignedMinValue(Width))
-                                             : IsPoison});
+          assign(&inst, {z3::ite(operand < d_context.bv_val(0, width), -operand, operand),
+                         specialCaseIsPoison ? isPoison || operand == makeConstant(APInt::getSignedMinValue(width))
+                                             : isPoison});
           break;
         case Intrinsic::bitreverse: {
-          z3::expr Reversed = Operand.extract(0, 0);
-          for (unsigned Bit = 1; Bit < Width; Bit++)
+          z3::expr reversed = operand.extract(0, 0);
+          for (unsigned bit = 1; bit < width; bit++)
           {
-            Reversed = z3::concat(Reversed, Operand.extract(Bit, Bit));
+            reversed = z3::concat(reversed, operand.extract(bit, bit));
           }
-          assign(&Inst, {Reversed, IsPoison});
+          assign(&inst, {reversed, isPoison});
           break;
         }
         case Intrinsic::bswap: {
-          z3::expr Swapped = Operand.extract(7, 0);
-          for (unsigned Bit = 8; Bit < Width; Bit += 8)
+          z3::expr swapped = operand.extract(7, 0);
+          for (unsigned bit = 8; bit < width; bit += 8)
           {
-            Swapped = z3::concat(Swapped, Operand.extract(Bit + 7, Bit));
+            swapped = z3::concat(swapped, operand.extract(bit + 7, bit));
           }
-          assign(&Inst, {Swapped, IsPoison});
+          assign(&inst, {swapped, isPoison});
           break;
         }
         case Intrinsic::uadd_sat:
-          assign(&Inst, {z3::ite(z3::ult(Operand + Second->d_value, Operand), makeConstant(APInt::getAllOnes(Width)),
-                                 Operand + Second->d_value),
-                         IsPoison});
+          assign(&inst, {z3::ite(z3::ult(operand + second->d_value, operand), makeConstant(APInt::getAllOnes(width)),
+                                 operand + second->d_value),
+                         isPoison});
           break;
         case Intrinsic::usub_sat:
-          assign(&Inst,
-                 {z3::ite(z3::ult(Operand, Second->d_value), d_context.bv_val(0, Width), Operand - Second->d_value),
-                  IsPoison});
+          assign(&inst,
+                 {z3::ite(z3::ult(operand, second->d_value), d_context.bv_val(0, width), operand - second->d_value),
+                  isPoison});
           break;
         case Intrinsic::fshl:
         case Intrinsic::fshr: {
-          z3::expr Amount = z3::urem(Third->d_value, d_context.bv_val(Width, Width));
-          z3::expr Zero = d_context.bv_val(0, Width), Remaining = d_context.bv_val(Width, Width) - Amount;
-          assign(&Inst, {IntrinsicCall->getIntrinsicID() == Intrinsic::fshl
-                             ? z3::ite(Amount == Zero, Operand,
-                                       z3::shl(Operand, Amount) | z3::lshr(Second->d_value, Remaining))
-                             : z3::ite(Amount == Zero, Second->d_value,
-                                       z3::lshr(Second->d_value, Amount) | z3::shl(Operand, Remaining)),
-                         IsPoison});
+          z3::expr amount = z3::urem(third->d_value, d_context.bv_val(width, width));
+          z3::expr zero = d_context.bv_val(0, width), remaining = d_context.bv_val(width, width) - amount;
+          assign(&inst, {intrinsicCall->getIntrinsicID() == Intrinsic::fshl
+                             ? z3::ite(amount == zero, operand,
+                                       z3::shl(operand, amount) | z3::lshr(second->d_value, remaining))
+                             : z3::ite(amount == zero, second->d_value,
+                                       z3::lshr(second->d_value, amount) | z3::shl(operand, remaining)),
+                         isPoison});
           break;
         }
-        default: return fail("the intrinsic " + IntrinsicCall->getCalledFunction()->getName());
+        default: return fail("the intrinsic " + intrinsicCall->getCalledFunction()->getName());
         }
       }
       else
       {
-        return fail(Twine("an unsupported operation (") + Inst.getOpcodeName() + ")");
+        return fail(Twine("an unsupported operation (") + inst.getOpcodeName() + ")");
       }
     }
   }

@@ -20,23 +20,23 @@ enum class OpKind { load, store, read_modify_write, unknown };
 
 /// One memory_order_* token in the source file.
 struct Site {
-  std::size_t offset;
-  Order order;
-  std::string op; // name of the enclosing call, empty if there is none
-  int line;
-  std::string text; // the source line, without a trailing comment
-  OpKind kind;
+  std::size_t d_offset;
+  Order d_order;
+  std::string d_op; // name of the enclosing call, empty if there is none
+  int d_line;
+  std::string d_text; // the source line, without a trailing comment
+  OpKind d_kind;
 
   /// Orders this operation accepts that guarantee more, weakest first.
   std::vector<Order> stronger() const;
 };
 
 struct Source {
-  std::string text;
-  std::vector<Site> sites; // by increasing offset
+  std::string d_text;
+  std::vector<Site> d_sites; // by increasing offset
 };
 
-/// New orders, keyed by index into Source::sites.
+/// New orders, keyed by index into Source::d_sites.
 using Change = std::map<std::size_t, Order>;
 
 /// Use Clang to find every memory_order_* reference written in the main file.

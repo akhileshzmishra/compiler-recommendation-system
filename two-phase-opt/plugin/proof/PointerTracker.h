@@ -20,14 +20,14 @@ struct PointerTarget {
   int64_t d_offset = 0;
   int64_t d_stride = 0;
 
-  bool operator==(const PointerTarget &Other) const
+  bool operator==(const PointerTarget &other) const
   {
-    return d_block == Other.d_block && d_offset == Other.d_offset && d_stride == Other.d_stride;
+    return d_block == other.d_block && d_offset == other.d_offset && d_stride == other.d_stride;
   }
 
-  bool operator<(const PointerTarget &Other) const
+  bool operator<(const PointerTarget &other) const
   {
-    return std::tie(d_block, d_offset, d_stride) < std::tie(Other.d_block, Other.d_offset, Other.d_stride);
+    return std::tie(d_block, d_offset, d_stride) < std::tie(other.d_block, other.d_offset, other.d_stride);
   }
 };
 
@@ -38,11 +38,11 @@ struct PointerInfo {
 
 class PointerTracker {
 public:
-  PointerTracker(llvm::GlobalVariable *Object, llvm::Function *Initializer, const std::vector<MemoryBlock> &Memory);
+  PointerTracker(llvm::GlobalVariable *object, llvm::Function *initializer, const std::vector<MemoryBlock> &memory);
 
-  // Follows every pointer to the object, which is in block RootBlock. On
+  // Follows every pointer to the object, which is in block rootBlock. On
   // failure, failureReason() says how the object could change.
-  bool run(int RootBlock);
+  bool run(int rootBlock);
 
   const std::string &failureReason() const { return d_failureReason; }
 
@@ -62,33 +62,33 @@ private:
   std::set<std::pair<llvm::CallBase *, bool>> d_followedCalls{}; // and whether the argument is from the object
   std::set<llvm::Function *> d_replaceableFunctions{};
 
-  bool fail(const llvm::Twine &Reason, llvm::Value *Location = nullptr);
-  void addTargets(llvm::Value *Pointer, const std::set<PointerTarget> &Targets, bool IsFromObject);
-  bool belongsToObject(int BlockIndex) const;
+  bool fail(const llvm::Twine &reason, llvm::Value *location = nullptr);
+  void addTargets(llvm::Value *pointer, const std::set<PointerTarget> &targets, bool isFromObject);
+  bool belongsToObject(int blockIndex) const;
   std::set<PointerTarget> allPointersInObject() const;
-  bool followUses(llvm::Value *Pointer, const PointerInfo &Info);
-  bool followCall(llvm::CallBase &Call, llvm::Use &ArgumentUse, const PointerInfo &Info);
+  bool followUses(llvm::Value *pointer, const PointerInfo &info);
+  bool followCall(llvm::CallBase &call, llvm::Use &argumentUse, const PointerInfo &info);
 
-  // Calls Visit(pointer) for each stored pointer that a read of ReadSize bytes at Target overlaps.
-  template <class Visitor> void visitStoredPointers(const PointerTarget &Target, uint64_t ReadSize, Visitor Visit) const
+  // Calls visit(pointer) for each stored pointer that a read of readSize bytes at target overlaps.
+  template <class Visitor> void visitStoredPointers(const PointerTarget &target, uint64_t readSize, Visitor visit) const
   {
-    const int64_t PointerSize = MemoryBlock::PointerSize, Size = int64_t(ReadSize), Stride = Target.d_stride;
-    for (auto &[SlotOffset, StoredPointer] : d_memory[Target.d_block].d_pointers)
+    const int64_t pointerSize = MemoryBlock::d_pointerSize, size = int64_t(readSize), stride = target.d_stride;
+    for (auto &[slotOffset, storedPointer] : d_memory[target.d_block].d_pointers)
     {
-      int64_t Distance = SlotOffset - Target.d_offset;
-      bool Overlaps = false;
-      if (Stride == 0)
+      int64_t distance = slotOffset - target.d_offset;
+      bool overlaps = false;
+      if (stride == 0)
       {
-        Overlaps = Distance > -PointerSize && Distance < Size;
+        overlaps = distance > -pointerSize && distance < size;
       }
       else
       {
-        int64_t Remainder = ((Distance % Stride) + Stride) % Stride;
-        Overlaps = Remainder < Size || Remainder > Stride - PointerSize;
+        int64_t remainder = ((distance % stride) + stride) % stride;
+        overlaps = remainder < size || remainder > stride - pointerSize;
       }
-      if (Overlaps)
+      if (overlaps)
       {
-        Visit(StoredPointer);
+        visit(storedPointer);
       }
     }
   }

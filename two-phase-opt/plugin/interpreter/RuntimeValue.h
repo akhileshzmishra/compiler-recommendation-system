@@ -21,28 +21,28 @@ struct RuntimeValue {
 
   bool isAddress() const { return d_kind == Kind::Address; }
 
-  static RuntimeValue fromBits(llvm::APInt Bits)
+  static RuntimeValue fromBits(llvm::APInt bits)
   {
-    RuntimeValue Result;
-    Result.d_kind = Kind::Bits;
-    Result.d_bits = std::move(Bits);
-    return Result;
+    RuntimeValue result;
+    result.d_kind = Kind::Bits;
+    result.d_bits = std::move(bits);
+    return result;
   }
 
-  static RuntimeValue fromAddress(MemoryAddress Address)
+  static RuntimeValue fromAddress(MemoryAddress address)
   {
-    RuntimeValue Result;
-    Result.d_kind = Kind::Address;
-    Result.d_address = Address;
-    return Result;
+    RuntimeValue result;
+    result.d_kind = Kind::Address;
+    result.d_address = address;
+    return result;
   }
 
-  static RuntimeValue fromElements(std::vector<RuntimeValue> Elements)
+  static RuntimeValue fromElements(std::vector<RuntimeValue> elements)
   {
-    RuntimeValue Result;
-    Result.d_kind = Kind::Aggregate;
-    Result.d_elements = std::move(Elements);
-    return Result;
+    RuntimeValue result;
+    result.d_kind = Kind::Aggregate;
+    result.d_elements = std::move(elements);
+    return result;
   }
 };
 

@@ -14,7 +14,7 @@ using namespace llvm;
 namespace {
 
 // Library functions that only read through the listed arguments.
-const std::map<std::string, std::vector<unsigned>> ReadOnlyArguments = {
+const std::map<std::string, std::vector<unsigned>> readOnlyArguments = {
     {"memcmp", {0, 1}},
     {"bcmp", {0, 1}},
     {"strlen", {0}},
@@ -26,135 +26,135 @@ const std::map<std::string, std::vector<unsigned>> ReadOnlyArguments = {
     {"_ZNKSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEE7compareEPKc", {0, 1}},
 };
 
-// Offset reduced to the range [0, Stride).
-int64_t wrapOffset(int64_t Offset, int64_t Stride) { return ((Offset % Stride) + Stride) % Stride; }
+// Offset reduced to the range [0, stride).
+int64_t wrapOffset(int64_t offset, int64_t stride) { return ((offset % stride) + stride) % stride; }
 
 } // namespace
 
 namespace airec {
 
-PointerTracker::PointerTracker(GlobalVariable *Object, Function *Initializer, const std::vector<MemoryBlock> &Memory)
-    : d_object(Object), d_initializer(Initializer), d_memory(Memory), d_dataLayout(Object->getParent()->getDataLayout())
+PointerTracker::PointerTracker(GlobalVariable *object, Function *initializer, const std::vector<MemoryBlock> &memory)
+    : d_object(object), d_initializer(initializer), d_memory(memory), d_dataLayout(object->getParent()->getDataLayout())
 {
 }
 
-bool PointerTracker::fail(const Twine &Reason, Value *Location)
+bool PointerTracker::fail(const Twine &reason, Value *location)
 {
   if (d_failureReason.empty())
   {
-    d_failureReason = Reason.str();
-    if (auto *Inst = dyn_cast_or_null<Instruction>(Location))
+    d_failureReason = reason.str();
+    if (auto *inst = dyn_cast_or_null<Instruction>(location))
     {
-      d_failureReason += " in " + Inst->getFunction()->getName().str();
+      d_failureReason += " in " + inst->getFunction()->getName().str();
     }
   }
   return false;
 }
 
-bool PointerTracker::belongsToObject(int BlockIndex) const
+bool PointerTracker::belongsToObject(int blockIndex) const
 {
-  const MemoryBlock &Candidate = d_memory[BlockIndex];
-  return Candidate.d_kind == MemoryBlock::Kind::Heap || Candidate.d_global == d_object;
+  const MemoryBlock &candidate = d_memory[blockIndex];
+  return candidate.d_kind == MemoryBlock::Kind::Heap || candidate.d_global == d_object;
 }
 
-void PointerTracker::addTargets(Value *Pointer, const std::set<PointerTarget> &Targets, bool IsFromObject)
+void PointerTracker::addTargets(Value *pointer, const std::set<PointerTarget> &targets, bool isFromObject)
 {
-  const size_t MaxTargetsPerBlock = 16;
-  PointerInfo &Info = d_knownPointers[Pointer];
-  const std::set<PointerTarget> Before = Info.d_targets;
-  for (const PointerTarget &Target : Targets)
+  const size_t maxTargetsPerBlock = 16;
+  PointerInfo &info = d_knownPointers[pointer];
+  const std::set<PointerTarget> before = info.d_targets;
+  for (const PointerTarget &target : targets)
   {
     // Addresses outside the block cannot be used for an access.
-    if (!Target.d_stride && (Target.d_offset < 0 || uint64_t(Target.d_offset) > d_memory[Target.d_block].size()))
+    if (!target.d_stride && (target.d_offset < 0 || uint64_t(target.d_offset) > d_memory[target.d_block].size()))
     {
       continue;
     }
-    auto First = Info.d_targets.lower_bound({Target.d_block, INT64_MIN, INT64_MIN});
-    auto Last = Info.d_targets.lower_bound({Target.d_block + 1, INT64_MIN, INT64_MIN});
-    auto coversTarget = [&](const PointerTarget &Existing) {
-      return Existing.d_stride && Target.d_stride % Existing.d_stride == 0 &&
-             (Target.d_offset - Existing.d_offset) % Existing.d_stride == 0;
+    auto first = info.d_targets.lower_bound({target.d_block, INT64_MIN, INT64_MIN});
+    auto last = info.d_targets.lower_bound({target.d_block + 1, INT64_MIN, INT64_MIN});
+    auto coversTarget = [&](const PointerTarget &existing) {
+      return existing.d_stride && target.d_stride % existing.d_stride == 0 &&
+             (target.d_offset - existing.d_offset) % existing.d_stride == 0;
     };
-    if (Info.d_targets.count(Target) || std::any_of(First, Last, coversTarget))
+    if (info.d_targets.count(target) || std::any_of(first, last, coversTarget))
     {
       continue;
     }
-    if (size_t(std::distance(First, Last)) < MaxTargetsPerBlock)
+    if (size_t(std::distance(first, last)) < maxTargetsPerBlock)
     {
-      Info.d_targets.insert(Target);
+      info.d_targets.insert(target);
       continue;
     }
     // A pointer that steps through the block: keep the step, not each place.
-    PointerTarget Merged = Target;
-    for (auto Existing = First; Existing != Last; ++Existing)
+    PointerTarget merged = target;
+    for (auto existing = first; existing != last; ++existing)
     {
-      Merged.d_stride =
-          std::gcd(std::gcd(Merged.d_stride, Existing->d_stride), std::abs(Existing->d_offset - Merged.d_offset));
+      merged.d_stride =
+          std::gcd(std::gcd(merged.d_stride, existing->d_stride), std::abs(existing->d_offset - merged.d_offset));
     }
-    if (Merged.d_stride)
+    if (merged.d_stride)
     {
-      Merged.d_offset = wrapOffset(Merged.d_offset, Merged.d_stride);
+      merged.d_offset = wrapOffset(merged.d_offset, merged.d_stride);
     }
-    Info.d_targets.erase(First, Last);
-    Info.d_targets.insert(Merged);
+    info.d_targets.erase(first, last);
+    info.d_targets.insert(merged);
   }
-  bool Changed = Info.d_targets != Before || (IsFromObject && !Info.d_isFromObject);
-  Info.d_isFromObject |= IsFromObject;
-  if (Changed)
+  bool changed = info.d_targets != before || (isFromObject && !info.d_isFromObject);
+  info.d_isFromObject |= isFromObject;
+  if (changed)
   {
-    d_trackedTargets += Info.d_targets.size();
-    d_pending.push_back(Pointer);
+    d_trackedTargets += info.d_targets.size();
+    d_pending.push_back(pointer);
   }
 }
 
 std::set<PointerTarget> PointerTracker::allPointersInObject() const
 {
-  std::set<PointerTarget> Targets;
-  for (size_t Index = 0; Index < d_memory.size(); Index++)
+  std::set<PointerTarget> targets;
+  for (size_t index = 0; index < d_memory.size(); index++)
   {
-    if (belongsToObject(Index))
+    if (belongsToObject(index))
     {
-      for (auto &[SlotOffset, StoredPointer] : d_memory[Index].d_pointers)
+      for (auto &[slotOffset, storedPointer] : d_memory[index].d_pointers)
       {
-        if (belongsToObject(StoredPointer.d_block))
+        if (belongsToObject(storedPointer.d_block))
         {
-          Targets.insert({StoredPointer.d_block, StoredPointer.d_offset, 0});
+          targets.insert({storedPointer.d_block, storedPointer.d_offset, 0});
         }
       }
     }
   }
-  return Targets;
+  return targets;
 }
 
-bool PointerTracker::followCall(CallBase &Call, Use &ArgumentUse, const PointerInfo &Info)
+bool PointerTracker::followCall(CallBase &call, Use &argumentUse, const PointerInfo &info)
 {
-  if (!Call.isArgOperand(&ArgumentUse))
+  if (!call.isArgOperand(&argumentUse))
   {
-    return Call.isBundleOperand(&ArgumentUse) ? isa<AssumeInst>(Call) || fail("passed in an operand bundle", &Call)
-                                              : fail("called as a function", &Call);
+    return call.isBundleOperand(&argumentUse) ? isa<AssumeInst>(call) || fail("passed in an operand bundle", &call)
+                                              : fail("called as a function", &call);
   }
-  unsigned ArgumentIndex = Call.getArgOperandNo(&ArgumentUse);
-  Function *Callee = Call.getCalledFunction();
-  if (!Callee)
+  unsigned argumentIndex = call.getArgOperandNo(&argumentUse);
+  Function *callee = call.getCalledFunction();
+  if (!callee)
   {
-    return fail("passed to a function called through a pointer", &Call);
+    return fail("passed to a function called through a pointer", &call);
   }
-  if (auto *Transfer = dyn_cast<MemTransferInst>(&Call))
+  if (auto *transfer = dyn_cast<MemTransferInst>(&call))
   {
-    if (ArgumentIndex != 1 || Transfer->isVolatile())
+    if (argumentIndex != 1 || transfer->isVolatile())
     {
-      return fail("written to", &Call);
+      return fail("written to", &call);
     }
-    auto *Length = dyn_cast<ConstantInt>(Transfer->getLength());
-    bool CopiesPointer = false;
-    for (const PointerTarget &Target : Info.d_targets)
+    auto *length = dyn_cast<ConstantInt>(transfer->getLength());
+    bool copiesPointer = false;
+    for (const PointerTarget &target : info.d_targets)
     {
-      uint64_t Size = Length ? Length->getZExtValue() : d_memory[Target.d_block].size();
-      visitStoredPointers(Target, Size, [&](MemoryAddress) { CopiesPointer = true; });
+      uint64_t size = length ? length->getZExtValue() : d_memory[target.d_block].size();
+      visitStoredPointers(target, size, [&](MemoryAddress) { copiesPointer = true; });
     }
-    return !CopiesPointer || fail("copied together with the pointers inside it", &Call);
+    return !copiesPointer || fail("copied together with the pointers inside it", &call);
   }
-  switch (Callee->getIntrinsicID())
+  switch (callee->getIntrinsicID())
   {
   case Intrinsic::lifetime_start:
   case Intrinsic::lifetime_end:
@@ -162,176 +162,176 @@ bool PointerTracker::followCall(CallBase &Call, Use &ArgumentUse, const PointerI
   case Intrinsic::dbg_value:
   case Intrinsic::prefetch: return true;
   case Intrinsic::not_intrinsic: break;
-  default: return fail("used by " + Callee->getName(), &Call);
+  default: return fail("used by " + callee->getName(), &call);
   }
-  std::string Name = Callee->getName().str();
-  if (Name == "memchr" && ArgumentIndex == 0)
+  std::string name = callee->getName().str();
+  if (name == "memchr" && argumentIndex == 0)
   {
-    std::set<PointerTarget> Targets;
-    for (const PointerTarget &Target : Info.d_targets)
+    std::set<PointerTarget> targets;
+    for (const PointerTarget &target : info.d_targets)
     {
-      Targets.insert({Target.d_block, Target.d_offset, 1});
+      targets.insert({target.d_block, target.d_offset, 1});
     }
-    addTargets(&Call, Targets, Info.d_isFromObject);
+    addTargets(&call, targets, info.d_isFromObject);
     return true;
   }
-  if (Name.rfind("_ZSt18_Rb_tree_increment", 0) == 0 || Name.rfind("_ZSt18_Rb_tree_decrement", 0) == 0)
+  if (name.rfind("_ZSt18_Rb_tree_increment", 0) == 0 || name.rfind("_ZSt18_Rb_tree_decrement", 0) == 0)
   {
-    addTargets(&Call, allPointersInObject(), Info.d_isFromObject);
+    addTargets(&call, allPointersInObject(), info.d_isFromObject);
     return true;
   }
-  if (auto Found = ReadOnlyArguments.find(Name); Found != ReadOnlyArguments.end())
+  if (auto found = readOnlyArguments.find(name); found != readOnlyArguments.end())
   {
-    return is_contained(Found->second, ArgumentIndex) || fail("changed by " + Name, &Call);
+    return is_contained(found->second, argumentIndex) || fail("changed by " + name, &call);
   }
-  if (Callee->isDeclaration() || Callee->isVarArg() || ArgumentIndex >= Callee->arg_size())
+  if (callee->isDeclaration() || callee->isVarArg() || argumentIndex >= callee->arg_size())
   {
-    return fail("passed to " + Name + ", whose code is not visible,", &Call);
+    return fail("passed to " + name + ", whose code is not visible,", &call);
   }
-  if (!Callee->isDefinitionExact() && !Callee->hasLinkOnceODRLinkage() && !Callee->hasWeakODRLinkage())
+  if (!callee->isDefinitionExact() && !callee->hasLinkOnceODRLinkage() && !callee->hasWeakODRLinkage())
   {
-    return fail("passed to " + Name + ", which may be replaced,", &Call);
+    return fail("passed to " + name + ", which may be replaced,", &call);
   }
-  if (!Callee->isDefinitionExact())
+  if (!callee->isDefinitionExact())
   {
-    d_replaceableFunctions.insert(Callee);
+    d_replaceableFunctions.insert(callee);
   }
-  addTargets(Callee->getArg(ArgumentIndex), Info.d_targets, false);
-  d_followedCalls.insert({&Call, Info.d_isFromObject});
-  if (auto Found = d_returnedPointers.find(Callee); Found != d_returnedPointers.end())
+  addTargets(callee->getArg(argumentIndex), info.d_targets, false);
+  d_followedCalls.insert({&call, info.d_isFromObject});
+  if (auto found = d_returnedPointers.find(callee); found != d_returnedPointers.end())
   {
-    addTargets(&Call, Found->second.d_targets, Found->second.d_isFromObject || Info.d_isFromObject);
+    addTargets(&call, found->second.d_targets, found->second.d_isFromObject || info.d_isFromObject);
   }
   return true;
 }
 
-bool PointerTracker::followUses(Value *Pointer, const PointerInfo &Info)
+bool PointerTracker::followUses(Value *pointer, const PointerInfo &info)
 {
-  for (Use &PointerUse : Pointer->uses())
+  for (Use &pointerUse : pointer->uses())
   {
-    User *User = PointerUse.getUser();
-    if (auto *Inst = dyn_cast<Instruction>(User); Inst && Inst->getFunction() == d_initializer)
+    User *user = pointerUse.getUser();
+    if (auto *inst = dyn_cast<Instruction>(user); inst && inst->getFunction() == d_initializer)
     {
       continue;
     }
-    if (auto *Address = dyn_cast<GEPOperator>(User))
+    if (auto *address = dyn_cast<GEPOperator>(user))
     {
-      SmallMapVector<Value *, APInt, 4> VariableOffsets;
-      APInt ConstantOffset(64, 0);
-      if (Address->getType()->isVectorTy() ||
-          !Address->collectOffset(d_dataLayout, 64, VariableOffsets, ConstantOffset))
+      SmallMapVector<Value *, APInt, 4> variableOffsets;
+      APInt constantOffset(64, 0);
+      if (address->getType()->isVectorTy() ||
+          !address->collectOffset(d_dataLayout, 64, variableOffsets, constantOffset))
       {
-        return fail("unsupported address arithmetic", User);
+        return fail("unsupported address arithmetic", user);
       }
-      int64_t VariableStride = 0;
-      for (auto &VariableOffset : VariableOffsets)
+      int64_t variableStride = 0;
+      for (auto &variableOffset : variableOffsets)
       {
-        VariableStride = std::gcd(VariableStride, std::abs(VariableOffset.second.getSExtValue()));
+        variableStride = std::gcd(variableStride, std::abs(variableOffset.second.getSExtValue()));
       }
-      std::set<PointerTarget> Targets;
-      for (const PointerTarget &Target : Info.d_targets)
+      std::set<PointerTarget> targets;
+      for (const PointerTarget &target : info.d_targets)
       {
-        int64_t Stride = std::gcd(Target.d_stride, VariableStride);
-        int64_t Offset = Target.d_offset + ConstantOffset.getSExtValue();
-        Targets.insert({Target.d_block, Stride ? wrapOffset(Offset, Stride) : Offset, Stride});
+        int64_t stride = std::gcd(target.d_stride, variableStride);
+        int64_t offset = target.d_offset + constantOffset.getSExtValue();
+        targets.insert({target.d_block, stride ? wrapOffset(offset, stride) : offset, stride});
       }
-      addTargets(User, Targets, Info.d_isFromObject);
+      addTargets(user, targets, info.d_isFromObject);
     }
-    else if (isa<PHINode>(User) || isa<SelectInst>(User) || isa<FreezeInst>(User))
+    else if (isa<PHINode>(user) || isa<SelectInst>(user) || isa<FreezeInst>(user))
     {
-      addTargets(User, Info.d_targets, Info.d_isFromObject);
+      addTargets(user, info.d_targets, info.d_isFromObject);
     }
-    else if (isa<ICmpInst>(User))
+    else if (isa<ICmpInst>(user))
     {
       // Comparing addresses changes nothing.
     }
-    else if (auto *AddressAsNumber = dyn_cast<PtrToIntOperator>(User))
+    else if (auto *addressAsNumber = dyn_cast<PtrToIntOperator>(user))
     {
-      for (auto *NumberUser : AddressAsNumber->users())
+      for (auto *numberUser : addressAsNumber->users())
       {
-        auto *Binary = dyn_cast<BinaryOperator>(NumberUser);
-        bool IsPointerDifference = Binary && Binary->getOpcode() == Instruction::Sub &&
-                                   isa<PtrToIntOperator>(Binary->getOperand(0)) &&
-                                   isa<PtrToIntOperator>(Binary->getOperand(1));
-        if (!IsPointerDifference && !isa<ICmpInst>(NumberUser))
+        auto *binary = dyn_cast<BinaryOperator>(numberUser);
+        bool isPointerDifference = binary && binary->getOpcode() == Instruction::Sub &&
+                                   isa<PtrToIntOperator>(binary->getOperand(0)) &&
+                                   isa<PtrToIntOperator>(binary->getOperand(1));
+        if (!isPointerDifference && !isa<ICmpInst>(numberUser))
         {
-          return fail("its address is used as a number", NumberUser);
+          return fail("its address is used as a number", numberUser);
         }
       }
     }
-    else if (auto *Load = dyn_cast<LoadInst>(User))
+    else if (auto *load = dyn_cast<LoadInst>(user))
     {
-      if (!Load->isSimple())
+      if (!load->isSimple())
       {
-        return fail("a volatile or atomic read", User);
+        return fail("a volatile or atomic read", user);
       }
-      std::set<PointerTarget> Targets;
-      bool ReadsPointerAsData = false;
-      uint64_t ReadSize = d_dataLayout.getTypeStoreSize(Load->getType());
-      for (const PointerTarget &Target : Info.d_targets)
+      std::set<PointerTarget> targets;
+      bool readsPointerAsData = false;
+      uint64_t readSize = d_dataLayout.getTypeStoreSize(load->getType());
+      for (const PointerTarget &target : info.d_targets)
       {
-        visitStoredPointers(Target, ReadSize, [&](MemoryAddress StoredPointer) {
-          if (!Load->getType()->isPointerTy())
+        visitStoredPointers(target, readSize, [&](MemoryAddress storedPointer) {
+          if (!load->getType()->isPointerTy())
           {
-            ReadsPointerAsData = true;
+            readsPointerAsData = true;
           }
-          else if (belongsToObject(StoredPointer.d_block))
+          else if (belongsToObject(storedPointer.d_block))
           {
-            Targets.insert({StoredPointer.d_block, StoredPointer.d_offset, 0});
+            targets.insert({storedPointer.d_block, storedPointer.d_offset, 0});
           }
         });
       }
-      if (ReadsPointerAsData)
+      if (readsPointerAsData)
       {
-        return fail("a pointer inside it is read as plain data", User);
+        return fail("a pointer inside it is read as plain data", user);
       }
-      if (!Targets.empty())
+      if (!targets.empty())
       {
-        addTargets(Load, Targets, Info.d_isFromObject);
+        addTargets(load, targets, info.d_isFromObject);
       }
     }
-    else if (isa<StoreInst>(User))
+    else if (isa<StoreInst>(user))
     {
-      return fail(PointerUse.getOperandNo() == 1 ? "written to" : "a pointer into it is stored", User);
+      return fail(pointerUse.getOperandNo() == 1 ? "written to" : "a pointer into it is stored", user);
     }
-    else if (auto *Return = dyn_cast<ReturnInst>(User))
+    else if (auto *returnInst = dyn_cast<ReturnInst>(user))
     {
-      Function *Returning = Return->getFunction();
-      if (Info.d_isFromObject && !Returning->hasLocalLinkage())
+      Function *returning = returnInst->getFunction();
+      if (info.d_isFromObject && !returning->hasLocalLinkage())
       {
-        return fail("a pointer into it is returned to other files", User);
+        return fail("a pointer into it is returned to other files", user);
       }
-      PointerInfo &Returned = d_returnedPointers[Returning];
-      Returned.d_targets.insert(Info.d_targets.begin(), Info.d_targets.end());
-      Returned.d_isFromObject |= Info.d_isFromObject;
-      for (Use &FunctionUse : Returning->uses())
+      PointerInfo &returned = d_returnedPointers[returning];
+      returned.d_targets.insert(info.d_targets.begin(), info.d_targets.end());
+      returned.d_isFromObject |= info.d_isFromObject;
+      for (Use &functionUse : returning->uses())
       {
-        auto *Call = dyn_cast<CallBase>(FunctionUse.getUser());
-        if (!Call || !Call->isCallee(&FunctionUse))
+        auto *call = dyn_cast<CallBase>(functionUse.getUser());
+        if (!call || !call->isCallee(&functionUse))
         {
-          if (Info.d_isFromObject)
+          if (info.d_isFromObject)
           {
-            return fail("a pointer into it is returned from a function whose address is taken", User);
+            return fail("a pointer into it is returned from a function whose address is taken", user);
           }
           continue;
         }
-        bool PassesObject = d_followedCalls.count({Call, true});
-        if (Returned.d_isFromObject || PassesObject || d_followedCalls.count({Call, false}))
+        bool passesObject = d_followedCalls.count({call, true});
+        if (returned.d_isFromObject || passesObject || d_followedCalls.count({call, false}))
         {
-          addTargets(Call, Returned.d_targets, Returned.d_isFromObject || PassesObject);
+          addTargets(call, returned.d_targets, returned.d_isFromObject || passesObject);
         }
       }
     }
-    else if (auto *Call = dyn_cast<CallBase>(User))
+    else if (auto *call = dyn_cast<CallBase>(user))
     {
-      if (!followCall(*Call, PointerUse, Info))
+      if (!followCall(*call, pointerUse, info))
       {
         return false;
       }
     }
-    else if (isa<Constant>(User))
+    else if (isa<Constant>(user))
     {
-      if (!isa<GlobalValue>(User) && User->use_empty())
+      if (!isa<GlobalValue>(user) && user->use_empty())
       {
         continue; // left over
       }
@@ -339,27 +339,27 @@ bool PointerTracker::followUses(Value *Pointer, const PointerInfo &Info)
     }
     else
     {
-      return fail("used in an unsupported way", User);
+      return fail("used in an unsupported way", user);
     }
   }
   return true;
 }
 
-bool PointerTracker::run(int RootBlock)
+bool PointerTracker::run(int rootBlock)
 {
-  const size_t MaxTrackedTargets = 5000000;
-  addTargets(d_object, {{RootBlock, 0, 0}}, true);
+  const size_t maxTrackedTargets = 5000000;
+  addTargets(d_object, {{rootBlock, 0, 0}}, true);
   while (!d_pending.empty())
   {
-    if (d_trackedTargets > MaxTrackedTargets)
+    if (d_trackedTargets > maxTrackedTargets)
     {
       return fail("too much memory to follow");
     }
-    Value *Pointer = d_pending.back();
+    Value *pointer = d_pending.back();
     d_pending.pop_back();
     // A copy, because following a use can add targets to this same pointer.
-    const PointerInfo Info = d_knownPointers[Pointer];
-    if (!followUses(Pointer, Info))
+    const PointerInfo info = d_knownPointers[pointer];
+    if (!followUses(pointer, info))
     {
       return false;
     }

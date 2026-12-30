@@ -26,15 +26,15 @@ struct PathOutcome {
 
 class SymbolicExecutor {
 public:
-  // SolverLimit is a step count, not a time limit, so builds repeat.
-  SymbolicExecutor(z3::context &Context, std::vector<z3::expr> Arguments, unsigned SolverLimit)
-      : d_context(Context), d_arguments(std::move(Arguments)), d_solverLimit(SolverLimit),
-        d_true(Context.bool_val(true)), d_false(Context.bool_val(false))
+  // solverLimit is a step count, not a time limit, so builds repeat.
+  SymbolicExecutor(z3::context &context, std::vector<z3::expr> arguments, unsigned solverLimit)
+      : d_context(context), d_arguments(std::move(arguments)), d_solverLimit(solverLimit),
+        d_true(context.bool_val(true)), d_false(context.bool_val(false))
   {
   }
 
   // Follows every path. On failure, failureReason() says why.
-  bool run(llvm::Function *Subject);
+  bool run(llvm::Function *subject);
 
   const std::vector<PathOutcome> &outcomes() const { return d_outcomes; }
 
@@ -60,16 +60,16 @@ private:
   z3::expr d_true;
   z3::expr d_false;
 
-  bool fail(const llvm::Twine &Reason);
-  z3::check_result checkSatisfiable(const z3::expr &Condition);
-  bool lookUp(const ValueMap &Values, llvm::Value *Operand, std::optional<SymbolicValue> &Result);
+  bool fail(const llvm::Twine &reason);
+  z3::check_result checkSatisfiable(const z3::expr &condition);
+  bool lookUp(const ValueMap &values, llvm::Value *operand, std::optional<SymbolicValue> &result);
 
-  z3::expr makeConstant(const llvm::APInt &Value);
+  z3::expr makeConstant(const llvm::APInt &value);
 
-  z3::expr boolToBit(z3::expr Condition) { return z3::ite(Condition, d_context.bv_val(1, 1), d_context.bv_val(0, 1)); }
+  z3::expr boolToBit(z3::expr condition) { return z3::ite(condition, d_context.bv_val(1, 1), d_context.bv_val(0, 1)); }
 
-  z3::expr countOnes(z3::expr Value, unsigned Width);
-  z3::expr countZeros(z3::expr Value, unsigned Width, bool Leading);
+  z3::expr countOnes(z3::expr value, unsigned width);
+  z3::expr countZeros(z3::expr value, unsigned width, bool leading);
 };
 
 } // namespace airec

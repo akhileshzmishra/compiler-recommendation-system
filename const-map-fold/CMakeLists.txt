@@ -10,7 +10,16 @@ find_package(Threads REQUIRED)
 include_directories(${CMAKE_CURRENT_SOURCE_DIR}/..)
 
 # Clang provides the LLVM and Clang symbols at load time, so nothing is linked.
-add_library(ConstMapFold MODULE plugin/Analysis.cpp plugin/Rewrite.cpp)
+add_library(ConstMapFold MODULE
+  plugin/Action.cpp
+  plugin/AstUtil.cpp
+  plugin/Collector.cpp
+  plugin/ConstMapFoldPass.cpp
+  plugin/Consumer.cpp
+  plugin/ImmutabilityChecker.cpp
+  plugin/InitReader.cpp
+  plugin/MapInfo.cpp
+  plugin/Rewriter.cpp)
 target_include_directories(ConstMapFold SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS} ${CLANG_INCLUDE_DIRS})
 separate_arguments(DEFS NATIVE_COMMAND ${LLVM_DEFINITIONS})
 target_compile_definitions(ConstMapFold PRIVATE ${DEFS})
@@ -28,6 +37,10 @@ add_executable(gen_maps tools/gen_maps.cpp)
 foreach(tool clang++-mapfold mapfold_tests fuzz gen_maps)
   target_compile_options(${tool} PRIVATE -Wall -Wextra)
 endforeach()
+# These load the plugin when they run, so building one of them builds the plugin too.
+add_dependencies(clang++-mapfold ConstMapFold)
+add_dependencies(mapfold_tests clang++-mapfold)
+add_dependencies(fuzz clang++-mapfold)
 
 enable_testing()
 include(ProcessorCount)

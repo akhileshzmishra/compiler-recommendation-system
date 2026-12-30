@@ -7,297 +7,297 @@ using namespace llvm;
 
 namespace airec {
 
-IrInterpreter::IrInterpreter(Module &Module, uint64_t MaxSteps)
-    : d_module(Module), d_dataLayout(Module.getDataLayout()), d_maxSteps(MaxSteps)
+IrInterpreter::IrInterpreter(Module &module, uint64_t maxSteps)
+    : d_module(module), d_dataLayout(module.getDataLayout()), d_maxSteps(maxSteps)
 {
   addBlock(MemoryBlock::Kind::Null, 0);
 }
 
-bool IrInterpreter::fail(const Twine &Reason)
+bool IrInterpreter::fail(const Twine &reason)
 {
   if (d_failureReason.empty())
   {
-    d_failureReason = Reason.str();
+    d_failureReason = reason.str();
   }
   return false;
 }
 
 // --- memory -----------------------------------------------------------------
 
-int IrInterpreter::addBlock(MemoryBlock::Kind Kind, uint64_t Size)
+int IrInterpreter::addBlock(MemoryBlock::Kind kind, uint64_t size)
 {
-  MemoryBlock &Added = d_memory.emplace_back();
-  Added.d_kind = Kind;
-  Added.d_bytes.resize(Size);
-  Added.d_isInitialized.assign(Size, 0);
+  MemoryBlock &added = d_memory.emplace_back();
+  added.d_kind = kind;
+  added.d_bytes.resize(size);
+  added.d_isInitialized.assign(size, 0);
   return int(d_memory.size()) - 1;
 }
 
-int IrInterpreter::blockFor(GlobalValue *Global)
+int IrInterpreter::blockFor(GlobalValue *global)
 {
-  auto Found = d_blockOfGlobal.find(Global);
-  if (Found != d_blockOfGlobal.end())
+  auto found = d_blockOfGlobal.find(global);
+  if (found != d_blockOfGlobal.end())
   {
-    return Found->second;
+    return found->second;
   }
-  auto *Variable = dyn_cast<GlobalVariable>(Global);
-  uint64_t Size = Variable && Variable->getValueType()->isSized()
-                      ? uint64_t(d_dataLayout.getTypeAllocSize(Variable->getValueType()))
+  auto *variable = dyn_cast<GlobalVariable>(global);
+  uint64_t size = variable && variable->getValueType()->isSized()
+                      ? uint64_t(d_dataLayout.getTypeAllocSize(variable->getValueType()))
                       : 0;
-  int Index = addBlock(Variable ? MemoryBlock::Kind::Global : MemoryBlock::Kind::Function, Size);
-  d_blockOfGlobal[Global] = Index;
-  d_memory[Index].d_global = Global;
+  int index = addBlock(variable ? MemoryBlock::Kind::Global : MemoryBlock::Kind::Function, size);
+  d_blockOfGlobal[global] = index;
+  d_memory[index].d_global = global;
   // Only truly constant data may be read; other globals can change at run time.
-  if (Variable && Variable->getValueType()->isSized() && Variable->isConstant() &&
-      Variable->hasDefinitiveInitializer() && !writeConstant({Index, 0}, Variable->getInitializer()))
+  if (variable && variable->getValueType()->isSized() && variable->isConstant() &&
+      variable->hasDefinitiveInitializer() && !writeConstant({index, 0}, variable->getInitializer()))
   {
-    d_memory[Index].d_isInitialized.assign(Size, 0);
+    d_memory[index].d_isInitialized.assign(size, 0);
   }
-  return Index;
+  return index;
 }
 
-int IrInterpreter::allowWrites(GlobalVariable *Global)
+int IrInterpreter::allowWrites(GlobalVariable *global)
 {
-  int Index = blockFor(Global);
-  if (!Global->hasDefinitiveInitializer() || !writeConstant({Index, 0}, Global->getInitializer()))
+  int index = blockFor(global);
+  if (!global->hasDefinitiveInitializer() || !writeConstant({index, 0}, global->getInitializer()))
   {
     fail("its starting value is unknown");
   }
-  d_memory[Index].d_isWritable = true;
-  return Index;
+  d_memory[index].d_isWritable = true;
+  return index;
 }
 
-bool IrInterpreter::writeConstant(MemoryAddress Address, Constant *Constant)
+bool IrInterpreter::writeConstant(MemoryAddress address, Constant *constant)
 {
-  Type *Type = Constant->getType();
-  if (isa<UndefValue>(Constant))
+  Type *type = constant->getType();
+  if (isa<UndefValue>(constant))
   {
     return true;
   }
-  if (Constant->isNullValue())
+  if (constant->isNullValue())
   {
-    auto &IsInitialized = d_memory[Address.d_block].d_isInitialized;
-    std::fill_n(IsInitialized.begin() + Address.d_offset, uint64_t(d_dataLayout.getTypeStoreSize(Type)), 1);
+    auto &isInitialized = d_memory[address.d_block].d_isInitialized;
+    std::fill_n(isInitialized.begin() + address.d_offset, uint64_t(d_dataLayout.getTypeStoreSize(type)), 1);
     return true;
   }
-  if (auto *Struct = dyn_cast<StructType>(Type))
+  if (auto *structType = dyn_cast<StructType>(type))
   {
-    const StructLayout *Layout = d_dataLayout.getStructLayout(Struct);
-    for (unsigned Index = 0; Index < Struct->getNumElements(); Index++)
+    const StructLayout *layout = d_dataLayout.getStructLayout(structType);
+    for (unsigned index = 0; index < structType->getNumElements(); index++)
     {
-      if (!writeConstant(Address.advancedBy(Layout->getElementOffset(Index)), Constant->getAggregateElement(Index)))
+      if (!writeConstant(address.advancedBy(layout->getElementOffset(index)), constant->getAggregateElement(index)))
       {
         return false;
       }
     }
     return true;
   }
-  if (auto *Array = dyn_cast<ArrayType>(Type))
+  if (auto *array = dyn_cast<ArrayType>(type))
   {
-    uint64_t ElementSize = d_dataLayout.getTypeAllocSize(Array->getElementType());
-    for (unsigned Index = 0; Index < Array->getNumElements(); Index++)
+    uint64_t elementSize = d_dataLayout.getTypeAllocSize(array->getElementType());
+    for (unsigned index = 0; index < array->getNumElements(); index++)
     {
-      if (!writeConstant(Address.advancedBy(Index * ElementSize), Constant->getAggregateElement(Index)))
+      if (!writeConstant(address.advancedBy(index * elementSize), constant->getAggregateElement(index)))
       {
         return false;
       }
     }
     return true;
   }
-  RuntimeValue Written;
-  if (!evaluateConstant(Constant, Written))
+  RuntimeValue written;
+  if (!evaluateConstant(constant, written))
   {
     return false;
   }
-  bool WasWritable = d_memory[Address.d_block].d_isWritable;
-  d_memory[Address.d_block].d_isWritable = true;
-  bool Stored = store(Address, Type, Written);
-  d_memory[Address.d_block].d_isWritable = WasWritable;
-  return Stored;
+  bool wasWritable = d_memory[address.d_block].d_isWritable;
+  d_memory[address.d_block].d_isWritable = true;
+  bool stored = store(address, type, written);
+  d_memory[address.d_block].d_isWritable = wasWritable;
+  return stored;
 }
 
-bool IrInterpreter::checkAccess(MemoryAddress Address, uint64_t Size, bool IsWrite)
+bool IrInterpreter::checkAccess(MemoryAddress address, uint64_t size, bool isWrite)
 {
-  const MemoryBlock &Block = d_memory[Address.d_block];
-  if (Block.d_kind == MemoryBlock::Kind::Null || Block.d_kind == MemoryBlock::Kind::Function || Block.d_isFreed ||
-      Address.d_offset < 0 || uint64_t(Address.d_offset) + Size > Block.size())
+  const MemoryBlock &block = d_memory[address.d_block];
+  if (block.d_kind == MemoryBlock::Kind::Null || block.d_kind == MemoryBlock::Kind::Function || block.d_isFreed ||
+      address.d_offset < 0 || uint64_t(address.d_offset) + size > block.size())
   {
     return fail("an invalid memory access");
   }
-  if (IsWrite && Block.d_kind == MemoryBlock::Kind::Global && !Block.d_isWritable)
+  if (isWrite && block.d_kind == MemoryBlock::Kind::Global && !block.d_isWritable)
   {
     return fail("it writes to another global variable");
   }
   return true;
 }
 
-static bool isSupportedInMemory(Type *Type)
+static bool isSupportedInMemory(Type *type)
 {
-  return Type->isIntegerTy() || Type->isPointerTy() || Type->isFloatTy() || Type->isDoubleTy();
+  return type->isIntegerTy() || type->isPointerTy() || type->isFloatTy() || type->isDoubleTy();
 }
 
-bool IrInterpreter::load(MemoryAddress Address, Type *Type, RuntimeValue &Result)
+bool IrInterpreter::load(MemoryAddress address, Type *type, RuntimeValue &result)
 {
-  if (!isSupportedInMemory(Type))
+  if (!isSupportedInMemory(type))
   {
     return fail("a load of an unsupported type");
   }
-  const int64_t Size = uint64_t(d_dataLayout.getTypeStoreSize(Type));
-  if (!checkAccess(Address, Size, false))
+  const int64_t size = uint64_t(d_dataLayout.getTypeStoreSize(type));
+  if (!checkAccess(address, size, false))
   {
     return false;
   }
-  const MemoryBlock &Block = d_memory[Address.d_block];
-  if (Block.d_kind == MemoryBlock::Kind::Global && !Block.d_isWritable)
+  const MemoryBlock &block = d_memory[address.d_block];
+  if (block.d_kind == MemoryBlock::Kind::Global && !block.d_isWritable)
   {
-    auto *Global = cast<GlobalVariable>(Block.d_global);
-    if (!Global->isConstant() || !Global->hasDefinitiveInitializer())
+    auto *global = cast<GlobalVariable>(block.d_global);
+    if (!global->isConstant() || !global->hasDefinitiveInitializer())
     {
       return fail("it reads a global variable that may change");
     }
   }
-  auto Slot = Block.d_pointers.lower_bound(Address.d_offset - (MemoryBlock::PointerSize - 1));
-  if (Slot != Block.d_pointers.end() && Slot->first < Address.d_offset + Size)
+  auto slot = block.d_pointers.lower_bound(address.d_offset - (MemoryBlock::d_pointerSize - 1));
+  if (slot != block.d_pointers.end() && slot->first < address.d_offset + size)
   {
-    if (Slot->first != Address.d_offset || Size != MemoryBlock::PointerSize)
+    if (slot->first != address.d_offset || size != MemoryBlock::d_pointerSize)
     {
       return fail("it reads part of a pointer");
     }
-    Result = RuntimeValue::fromAddress(Slot->second);
+    result = RuntimeValue::fromAddress(slot->second);
     return true;
   }
-  APInt Bits(Size * 8, 0);
-  for (int64_t Index = 0; Index < Size; Index++)
+  APInt bits(size * 8, 0);
+  for (int64_t index = 0; index < size; index++)
   {
-    if (!Block.d_isInitialized[Address.d_offset + Index])
+    if (!block.d_isInitialized[address.d_offset + index])
     {
-      Result = RuntimeValue();
+      result = RuntimeValue();
       return true;
     }
-    Bits.insertBits(APInt(8, Block.d_bytes[Address.d_offset + Index]), Index * 8);
+    bits.insertBits(APInt(8, block.d_bytes[address.d_offset + index]), index * 8);
   }
-  if (Type->isPointerTy())
+  if (type->isPointerTy())
   {
-    if (!Bits.isZero())
+    if (!bits.isZero())
     {
       return fail("an integer used as a pointer");
     }
-    Result = RuntimeValue::fromAddress({});
+    result = RuntimeValue::fromAddress({});
     return true;
   }
-  Result = RuntimeValue::fromBits(Type->isIntegerTy() ? Bits.trunc(Type->getIntegerBitWidth()) : Bits);
+  result = RuntimeValue::fromBits(type->isIntegerTy() ? bits.trunc(type->getIntegerBitWidth()) : bits);
   return true;
 }
 
-bool IrInterpreter::store(MemoryAddress Address, Type *Type, const RuntimeValue &Stored)
+bool IrInterpreter::store(MemoryAddress address, Type *type, const RuntimeValue &stored)
 {
-  if (!isSupportedInMemory(Type))
+  if (!isSupportedInMemory(type))
   {
     return fail("a store of an unsupported type");
   }
-  const int64_t Size = uint64_t(d_dataLayout.getTypeStoreSize(Type));
-  if (!checkAccess(Address, Size, true))
+  const int64_t size = uint64_t(d_dataLayout.getTypeStoreSize(type));
+  if (!checkAccess(address, size, true))
   {
     return false;
   }
-  MemoryBlock &Block = d_memory[Address.d_block];
-  const int64_t End = Address.d_offset + Size;
-  auto Slot = Block.d_pointers.lower_bound(Address.d_offset - (MemoryBlock::PointerSize - 1));
-  while (Slot != Block.d_pointers.end() && Slot->first < End)
+  MemoryBlock &block = d_memory[address.d_block];
+  const int64_t end = address.d_offset + size;
+  auto slot = block.d_pointers.lower_bound(address.d_offset - (MemoryBlock::d_pointerSize - 1));
+  while (slot != block.d_pointers.end() && slot->first < end)
   {
-    if (Slot->first < Address.d_offset || Slot->first + MemoryBlock::PointerSize > End)
+    if (slot->first < address.d_offset || slot->first + MemoryBlock::d_pointerSize > end)
     {
       return fail("it overwrites part of a pointer");
     }
-    Slot = Block.d_pointers.erase(Slot);
+    slot = block.d_pointers.erase(slot);
   }
-  if (Stored.isAddress() && !Stored.d_address.isNull())
+  if (stored.isAddress() && !stored.d_address.isNull())
   {
-    if (Size != MemoryBlock::PointerSize)
+    if (size != MemoryBlock::d_pointerSize)
     {
       return fail("it stores part of a pointer");
     }
-    Block.d_pointers[Address.d_offset] = Stored.d_address;
+    block.d_pointers[address.d_offset] = stored.d_address;
   }
-  if (Stored.isAddress() && Stored.d_address.isNull() && Stored.d_address.d_offset)
+  if (stored.isAddress() && stored.d_address.isNull() && stored.d_address.d_offset)
   {
     return fail("an integer used as a pointer");
   }
-  APInt Bits = Stored.isBits() ? Stored.d_bits.zext(std::max<unsigned>(Size * 8, Stored.d_bits.getBitWidth()))
-                               : APInt(Size * 8, 0);
-  for (int64_t Index = 0; Index < Size; Index++)
+  APInt bits = stored.isBits() ? stored.d_bits.zext(std::max<unsigned>(size * 8, stored.d_bits.getBitWidth()))
+                               : APInt(size * 8, 0);
+  for (int64_t index = 0; index < size; index++)
   {
-    Block.d_bytes[Address.d_offset + Index] = Bits.extractBitsAsZExtValue(8, Index * 8);
-    Block.d_isInitialized[Address.d_offset + Index] = !Stored.isPoison();
+    block.d_bytes[address.d_offset + index] = bits.extractBitsAsZExtValue(8, index * 8);
+    block.d_isInitialized[address.d_offset + index] = !stored.isPoison();
   }
   return true;
 }
 
-bool IrInterpreter::copyMemory(MemoryAddress Target, MemoryAddress Source, uint64_t Size)
+bool IrInterpreter::copyMemory(MemoryAddress target, MemoryAddress source, uint64_t size)
 {
-  if (!Size)
+  if (!size)
   {
     return true;
   }
-  if (!checkAccess(Source, Size, false) || !checkAccess(Target, Size, true))
+  if (!checkAccess(source, size, false) || !checkAccess(target, size, true))
   {
     return false;
   }
-  const MemoryBlock &SourceBlock = d_memory[Source.d_block];
-  if (SourceBlock.d_kind == MemoryBlock::Kind::Global && !SourceBlock.d_isWritable &&
-      !cast<GlobalVariable>(SourceBlock.d_global)->isConstant())
+  const MemoryBlock &sourceBlock = d_memory[source.d_block];
+  if (sourceBlock.d_kind == MemoryBlock::Kind::Global && !sourceBlock.d_isWritable &&
+      !cast<GlobalVariable>(sourceBlock.d_global)->isConstant())
   {
     return fail("it reads a global variable that may change");
   }
   // Does either end of the range fall inside a pointer?
-  auto cutsPointer = [&](MemoryAddress Start) {
-    const auto &Pointers = d_memory[Start.d_block].d_pointers;
-    const int64_t End = Start.d_offset + int64_t(Size), Overlap = MemoryBlock::PointerSize - 1;
-    auto CutAtEnd = Pointers.lower_bound(End - Overlap);
-    return Pointers.lower_bound(Start.d_offset - Overlap) != Pointers.lower_bound(Start.d_offset) ||
-           (CutAtEnd != Pointers.end() && CutAtEnd->first < End);
+  auto cutsPointer = [&](MemoryAddress start) {
+    const auto &pointers = d_memory[start.d_block].d_pointers;
+    const int64_t end = start.d_offset + int64_t(size), overlap = MemoryBlock::d_pointerSize - 1;
+    auto cutAtEnd = pointers.lower_bound(end - overlap);
+    return pointers.lower_bound(start.d_offset - overlap) != pointers.lower_bound(start.d_offset) ||
+           (cutAtEnd != pointers.end() && cutAtEnd->first < end);
   };
-  if (cutsPointer(Source) || cutsPointer(Target))
+  if (cutsPointer(source) || cutsPointer(target))
   {
     return fail("it copies part of a pointer");
   }
   // Copied out first, because the two ranges may overlap.
-  auto FirstByte = SourceBlock.d_bytes.begin() + Source.d_offset;
-  auto FirstFlag = SourceBlock.d_isInitialized.begin() + Source.d_offset;
-  std::vector<uint8_t> Bytes(FirstByte, FirstByte + Size);
-  std::vector<char> IsInitialized(FirstFlag, FirstFlag + Size);
-  std::vector<std::pair<int64_t, MemoryAddress>> Pointers;
-  for (auto Slot = SourceBlock.d_pointers.lower_bound(Source.d_offset);
-       Slot != SourceBlock.d_pointers.end() && Slot->first < Source.d_offset + int64_t(Size); ++Slot)
+  auto firstByte = sourceBlock.d_bytes.begin() + source.d_offset;
+  auto firstFlag = sourceBlock.d_isInitialized.begin() + source.d_offset;
+  std::vector<uint8_t> bytes(firstByte, firstByte + size);
+  std::vector<char> isInitialized(firstFlag, firstFlag + size);
+  std::vector<std::pair<int64_t, MemoryAddress>> pointers;
+  for (auto slot = sourceBlock.d_pointers.lower_bound(source.d_offset);
+       slot != sourceBlock.d_pointers.end() && slot->first < source.d_offset + int64_t(size); ++slot)
   {
-    Pointers.push_back({Slot->first - Source.d_offset, Slot->second});
+    pointers.push_back({slot->first - source.d_offset, slot->second});
   }
-  MemoryBlock &TargetBlock = d_memory[Target.d_block];
-  TargetBlock.d_pointers.erase(TargetBlock.d_pointers.lower_bound(Target.d_offset),
-                               TargetBlock.d_pointers.lower_bound(Target.d_offset + int64_t(Size)));
-  std::copy(Bytes.begin(), Bytes.end(), TargetBlock.d_bytes.begin() + Target.d_offset);
-  std::copy(IsInitialized.begin(), IsInitialized.end(), TargetBlock.d_isInitialized.begin() + Target.d_offset);
-  for (auto &[Offset, Pointer] : Pointers)
+  MemoryBlock &targetBlock = d_memory[target.d_block];
+  targetBlock.d_pointers.erase(targetBlock.d_pointers.lower_bound(target.d_offset),
+                               targetBlock.d_pointers.lower_bound(target.d_offset + int64_t(size)));
+  std::copy(bytes.begin(), bytes.end(), targetBlock.d_bytes.begin() + target.d_offset);
+  std::copy(isInitialized.begin(), isInitialized.end(), targetBlock.d_isInitialized.begin() + target.d_offset);
+  for (auto &[offset, pointer] : pointers)
   {
-    TargetBlock.d_pointers[Target.d_offset + Offset] = Pointer;
+    targetBlock.d_pointers[target.d_offset + offset] = pointer;
   }
   return true;
 }
 
-bool IrInterpreter::readBytes(MemoryAddress Address, uint64_t Size, std::string &Bytes)
+bool IrInterpreter::readBytes(MemoryAddress address, uint64_t size, std::string &bytes)
 {
-  for (uint64_t Index = 0; Index < Size; Index++)
+  for (uint64_t index = 0; index < size; index++)
   {
-    RuntimeValue Byte;
-    if (!load(Address.advancedBy(Index), Type::getInt8Ty(d_module.getContext()), Byte))
+    RuntimeValue byte;
+    if (!load(address.advancedBy(index), Type::getInt8Ty(d_module.getContext()), byte))
     {
       return false;
     }
-    if (!Byte.isBits())
+    if (!byte.isBits())
     {
       return fail("uninitialised data");
     }
-    Bytes.push_back(Byte.d_bits.getZExtValue());
+    bytes.push_back(byte.d_bits.getZExtValue());
   }
   return true;
 }
@@ -311,198 +311,198 @@ enum TreeField { ParentField = 8, LeftField = 16, RightField = 24 };
 
 enum TreeColour { Red = 0, Black = 1 };
 
-bool allBits(const std::vector<RuntimeValue> &Arguments, unsigned Count)
+bool allBits(const std::vector<RuntimeValue> &arguments, unsigned count)
 {
-  return std::all_of(Arguments.begin(), Arguments.begin() + Count,
-                     [](const RuntimeValue &Argument) { return Argument.isBits(); });
+  return std::all_of(arguments.begin(), arguments.begin() + count,
+                     [](const RuntimeValue &argument) { return argument.isBits(); });
 }
 
 } // namespace
 
 // libstdc++'s tree insertion lives in its shared library, so it is modelled here.
-bool IrInterpreter::insertTreeNode(bool InsertLeft, MemoryAddress Node, MemoryAddress Parent, MemoryAddress Header)
+bool IrInterpreter::insertTreeNode(bool insertLeft, MemoryAddress node, MemoryAddress parent, MemoryAddress header)
 {
-  Type *PointerType = PointerType::getUnqual(d_module.getContext());
-  Type *ColourType = Type::getInt32Ty(d_module.getContext());
-  bool IsValid = true;
-  auto getField = [&](MemoryAddress Owner, int Field) {
-    RuntimeValue Loaded;
-    IsValid = IsValid && load(Owner.advancedBy(Field), PointerType, Loaded) && Loaded.isAddress();
-    return Loaded.d_address;
+  Type *pointerType = PointerType::getUnqual(d_module.getContext());
+  Type *colourType = Type::getInt32Ty(d_module.getContext());
+  bool isValid = true;
+  auto getField = [&](MemoryAddress owner, int field) {
+    RuntimeValue loaded;
+    isValid = isValid && load(owner.advancedBy(field), pointerType, loaded) && loaded.isAddress();
+    return loaded.d_address;
   };
-  auto setField = [&](MemoryAddress Owner, int Field, MemoryAddress Target) {
-    IsValid = IsValid && store(Owner.advancedBy(Field), PointerType, RuntimeValue::fromAddress(Target));
+  auto setField = [&](MemoryAddress owner, int field, MemoryAddress target) {
+    isValid = isValid && store(owner.advancedBy(field), pointerType, RuntimeValue::fromAddress(target));
   };
-  auto getColour = [&](MemoryAddress Owner) -> uint64_t {
-    RuntimeValue Loaded;
-    IsValid = IsValid && load(Owner, ColourType, Loaded) && Loaded.isBits();
-    return IsValid ? Loaded.d_bits.getZExtValue() : uint64_t(Black);
+  auto getColour = [&](MemoryAddress owner) -> uint64_t {
+    RuntimeValue loaded;
+    isValid = isValid && load(owner, colourType, loaded) && loaded.isBits();
+    return isValid ? loaded.d_bits.getZExtValue() : uint64_t(Black);
   };
-  auto setColour = [&](MemoryAddress Owner, TreeColour Colour) {
-    IsValid = IsValid && store(Owner, ColourType, RuntimeValue::fromBits(APInt(32, Colour)));
+  auto setColour = [&](MemoryAddress owner, TreeColour colour) {
+    isValid = isValid && store(owner, colourType, RuntimeValue::fromBits(APInt(32, colour)));
   };
-  setField(Node, ParentField, Parent);
-  setField(Node, LeftField, {});
-  setField(Node, RightField, {});
-  setColour(Node, Red);
-  if (InsertLeft)
+  setField(node, ParentField, parent);
+  setField(node, LeftField, {});
+  setField(node, RightField, {});
+  setColour(node, Red);
+  if (insertLeft)
   {
-    setField(Parent, LeftField, Node);
-    if (Parent == Header)
+    setField(parent, LeftField, node);
+    if (parent == header)
     {
-      setField(Header, ParentField, Node);
-      setField(Header, RightField, Node);
+      setField(header, ParentField, node);
+      setField(header, RightField, node);
     }
-    else if (Parent == getField(Header, LeftField))
+    else if (parent == getField(header, LeftField))
     {
-      setField(Header, LeftField, Node);
+      setField(header, LeftField, node);
     }
   }
   else
   {
-    setField(Parent, RightField, Node);
-    if (Parent == getField(Header, RightField))
+    setField(parent, RightField, node);
+    if (parent == getField(header, RightField))
     {
-      setField(Header, RightField, Node);
+      setField(header, RightField, node);
     }
   }
-  // The child of Top on side ChildSide moves up and takes Top's place.
-  auto rotate = [&](MemoryAddress Top, int ChildSide, int OtherSide) {
-    MemoryAddress Child = getField(Top, ChildSide), Moved = getField(Child, OtherSide);
-    setField(Top, ChildSide, Moved);
-    if (!Moved.isNull())
+  // The child of top on side childSide moves up and takes top's place.
+  auto rotate = [&](MemoryAddress top, int childSide, int otherSide) {
+    MemoryAddress child = getField(top, childSide), moved = getField(child, otherSide);
+    setField(top, childSide, moved);
+    if (!moved.isNull())
     {
-      setField(Moved, ParentField, Top);
+      setField(moved, ParentField, top);
     }
-    MemoryAddress Above = getField(Top, ParentField);
-    setField(Child, ParentField, Above);
-    if (Top == getField(Header, ParentField))
+    MemoryAddress above = getField(top, ParentField);
+    setField(child, ParentField, above);
+    if (top == getField(header, ParentField))
     {
-      setField(Header, ParentField, Child);
+      setField(header, ParentField, child);
     }
-    else if (Top == getField(Above, LeftField))
+    else if (top == getField(above, LeftField))
     {
-      setField(Above, LeftField, Child);
+      setField(above, LeftField, child);
     }
     else
     {
-      setField(Above, RightField, Child);
+      setField(above, RightField, child);
     }
-    setField(Child, OtherSide, Top);
-    setField(Top, ParentField, Child);
+    setField(child, otherSide, top);
+    setField(top, ParentField, child);
   };
-  while (IsValid && !(Node == getField(Header, ParentField)) && getColour(getField(Node, ParentField)) == Red)
+  while (isValid && !(node == getField(header, ParentField)) && getColour(getField(node, ParentField)) == Red)
   {
-    MemoryAddress NodeParent = getField(Node, ParentField), Grandparent = getField(NodeParent, ParentField);
-    int Side = NodeParent == getField(Grandparent, LeftField) ? LeftField : RightField;
-    int OtherSide = Side == LeftField ? RightField : LeftField;
-    MemoryAddress Uncle = getField(Grandparent, OtherSide);
-    if (!Uncle.isNull() && getColour(Uncle) == Red)
+    MemoryAddress nodeParent = getField(node, ParentField), grandparent = getField(nodeParent, ParentField);
+    int side = nodeParent == getField(grandparent, LeftField) ? LeftField : RightField;
+    int otherSide = side == LeftField ? RightField : LeftField;
+    MemoryAddress uncle = getField(grandparent, otherSide);
+    if (!uncle.isNull() && getColour(uncle) == Red)
     {
-      setColour(NodeParent, Black);
-      setColour(Uncle, Black);
-      setColour(Grandparent, Red);
-      Node = Grandparent;
+      setColour(nodeParent, Black);
+      setColour(uncle, Black);
+      setColour(grandparent, Red);
+      node = grandparent;
     }
     else
     {
-      if (Node == getField(NodeParent, OtherSide))
+      if (node == getField(nodeParent, otherSide))
       {
-        Node = NodeParent;
-        rotate(Node, OtherSide, Side);
+        node = nodeParent;
+        rotate(node, otherSide, side);
       }
-      setColour(getField(Node, ParentField), Black);
-      MemoryAddress Top = getField(getField(Node, ParentField), ParentField);
-      setColour(Top, Red);
-      rotate(Top, Side, OtherSide);
+      setColour(getField(node, ParentField), Black);
+      MemoryAddress top = getField(getField(node, ParentField), ParentField);
+      setColour(top, Red);
+      rotate(top, side, otherSide);
     }
   }
-  if (IsValid)
+  if (isValid)
   {
-    setColour(getField(Header, ParentField), Black);
+    setColour(getField(header, ParentField), Black);
   }
-  return IsValid || fail("a malformed tree");
+  return isValid || fail("a malformed tree");
 }
 
-bool IrInterpreter::stepTreeIterator(MemoryAddress Node, bool Forward, RuntimeValue &Result)
+bool IrInterpreter::stepTreeIterator(MemoryAddress node, bool forward, RuntimeValue &result)
 {
-  Type *PointerType = PointerType::getUnqual(d_module.getContext());
-  bool IsValid = true;
-  auto getField = [&](MemoryAddress Owner, int Field) {
-    RuntimeValue Loaded;
-    IsValid = IsValid && load(Owner.advancedBy(Field), PointerType, Loaded) && Loaded.isAddress();
-    return Loaded.d_address;
+  Type *pointerType = PointerType::getUnqual(d_module.getContext());
+  bool isValid = true;
+  auto getField = [&](MemoryAddress owner, int field) {
+    RuntimeValue loaded;
+    isValid = isValid && load(owner.advancedBy(field), pointerType, loaded) && loaded.isAddress();
+    return loaded.d_address;
   };
-  const int Side = Forward ? RightField : LeftField, OtherSide = Forward ? LeftField : RightField;
-  if (!Forward)
+  const int side = forward ? RightField : LeftField, otherSide = forward ? LeftField : RightField;
+  if (!forward)
   { // stepping back from the header gives the rightmost node
-    RuntimeValue Colour;
-    if (!load(Node, Type::getInt32Ty(d_module.getContext()), Colour) || !Colour.isBits())
+    RuntimeValue colour;
+    if (!load(node, Type::getInt32Ty(d_module.getContext()), colour) || !colour.isBits())
     {
       return fail("a malformed tree");
     }
-    if (Colour.d_bits == Red && getField(getField(Node, ParentField), ParentField) == Node)
+    if (colour.d_bits == Red && getField(getField(node, ParentField), ParentField) == node)
     {
-      Result = RuntimeValue::fromAddress(getField(Node, RightField));
-      return IsValid;
+      result = RuntimeValue::fromAddress(getField(node, RightField));
+      return isValid;
     }
   }
-  MemoryAddress Child = getField(Node, Side);
-  if (!Child.isNull())
+  MemoryAddress child = getField(node, side);
+  if (!child.isNull())
   {
-    while (IsValid && !getField(Child, OtherSide).isNull())
+    while (isValid && !getField(child, otherSide).isNull())
     {
-      Child = getField(Child, OtherSide);
+      child = getField(child, otherSide);
     }
-    Node = Child;
+    node = child;
   }
   else
   {
-    MemoryAddress Above = getField(Node, ParentField);
-    while (IsValid && Node == getField(Above, Side))
+    MemoryAddress above = getField(node, ParentField);
+    while (isValid && node == getField(above, side))
     {
-      Node = Above;
-      Above = getField(Above, ParentField);
+      node = above;
+      above = getField(above, ParentField);
     }
-    if (!Forward || !(getField(Node, RightField) == Above))
+    if (!forward || !(getField(node, RightField) == above))
     {
-      Node = Above;
+      node = above;
     }
   }
-  Result = RuntimeValue::fromAddress(Node);
-  return IsValid || fail("a malformed tree");
+  result = RuntimeValue::fromAddress(node);
+  return isValid || fail("a malformed tree");
 }
 
-bool IrInterpreter::callMemoryIntrinsic(MemIntrinsic &Call, const std::vector<RuntimeValue> &Arguments)
+bool IrInterpreter::callMemoryIntrinsic(MemIntrinsic &call, const std::vector<RuntimeValue> &arguments)
 {
-  const RuntimeValue &Target = Arguments[0], &Source = Arguments[1], &Length = Arguments[2];
-  if (Call.isVolatile() || !Target.isAddress() || !Length.isBits())
+  const RuntimeValue &target = arguments[0], &source = arguments[1], &length = arguments[2];
+  if (call.isVolatile() || !target.isAddress() || !length.isBits())
   {
     return fail("an unsupported memory operation");
   }
-  const uint64_t Size = Length.d_bits.getZExtValue();
-  if (isa<MemTransferInst>(Call))
+  const uint64_t size = length.d_bits.getZExtValue();
+  if (isa<MemTransferInst>(call))
   {
-    return Source.isAddress() ? copyMemory(Target.d_address, Source.d_address, Size) : fail("a bad copy");
+    return source.isAddress() ? copyMemory(target.d_address, source.d_address, size) : fail("a bad copy");
   }
-  if (!Size)
+  if (!size)
   {
     return true;
   }
-  if (!checkAccess(Target.d_address, Size, true))
+  if (!checkAccess(target.d_address, size, true))
   {
     return false;
   }
-  auto &Pointers = d_memory[Target.d_address.d_block].d_pointers; // whole pointers inside the range go first
-  const int64_t End = Target.d_address.d_offset + int64_t(Size);
-  for (auto Slot = Pointers.lower_bound(Target.d_address.d_offset);
-       Slot != Pointers.end() && Slot->first + MemoryBlock::PointerSize <= End;)
+  auto &pointers = d_memory[target.d_address.d_block].d_pointers; // whole pointers inside the range go first
+  const int64_t end = target.d_address.d_offset + int64_t(size);
+  for (auto slot = pointers.lower_bound(target.d_address.d_offset);
+       slot != pointers.end() && slot->first + MemoryBlock::d_pointerSize <= end;)
   {
-    Slot = Pointers.erase(Slot);
+    slot = pointers.erase(slot);
   }
-  for (uint64_t Index = 0; Index < Size; Index++)
+  for (uint64_t index = 0; index < size; index++)
   {
-    if (!store(Target.d_address.advancedBy(Index), Type::getInt8Ty(d_module.getContext()), Source))
+    if (!store(target.d_address.advancedBy(index), Type::getInt8Ty(d_module.getContext()), source))
     {
       return false;
     }
@@ -510,10 +510,10 @@ bool IrInterpreter::callMemoryIntrinsic(MemIntrinsic &Call, const std::vector<Ru
   return true;
 }
 
-bool IrInterpreter::callIntrinsic(Function *Callee, const std::vector<RuntimeValue> &Arguments, RuntimeValue &Result)
+bool IrInterpreter::callIntrinsic(Function *callee, const std::vector<RuntimeValue> &arguments, RuntimeValue &result)
 {
-  const Intrinsic::ID Id = Callee->getIntrinsicID();
-  switch (Id)
+  const Intrinsic::ID id = callee->getIntrinsicID();
+  switch (id)
   {
   case Intrinsic::lifetime_start:
   case Intrinsic::lifetime_end:
@@ -523,826 +523,826 @@ bool IrInterpreter::callIntrinsic(Function *Callee, const std::vector<RuntimeVal
   case Intrinsic::experimental_noalias_scope_decl:
   case Intrinsic::invariant_start:
   case Intrinsic::invariant_end: return true;
-  case Intrinsic::expect: Result = Arguments[0]; return true;
+  case Intrinsic::expect: result = arguments[0]; return true;
   case Intrinsic::umax:
   case Intrinsic::umin:
   case Intrinsic::smax:
   case Intrinsic::smin: {
-    if (!allBits(Arguments, 2))
+    if (!allBits(arguments, 2))
     {
-      return Arguments[0].isAddress() || Arguments[1].isAddress() ? fail("min or max of a pointer") : true;
+      return arguments[0].isAddress() || arguments[1].isAddress() ? fail("min or max of a pointer") : true;
     }
-    const APInt &Left = Arguments[0].d_bits, &Right = Arguments[1].d_bits;
-    bool TakeLeft = Id == Intrinsic::umax   ? Left.uge(Right)
-                    : Id == Intrinsic::umin ? Left.ule(Right)
-                    : Id == Intrinsic::smax ? Left.sge(Right)
-                                            : Left.sle(Right);
-    Result = TakeLeft ? Arguments[0] : Arguments[1];
+    const APInt &left = arguments[0].d_bits, &right = arguments[1].d_bits;
+    bool takeLeft = id == Intrinsic::umax   ? left.uge(right)
+                    : id == Intrinsic::umin ? left.ule(right)
+                    : id == Intrinsic::smax ? left.sge(right)
+                                            : left.sle(right);
+    result = takeLeft ? arguments[0] : arguments[1];
     return true;
   }
   case Intrinsic::ctpop: {
-    if (!allBits(Arguments, 1))
+    if (!allBits(arguments, 1))
     {
       return fail("an unsupported intrinsic");
     }
-    const APInt &Operand = Arguments[0].d_bits;
-    Result = RuntimeValue::fromBits(APInt(Operand.getBitWidth(), Operand.popcount()));
+    const APInt &operand = arguments[0].d_bits;
+    result = RuntimeValue::fromBits(APInt(operand.getBitWidth(), operand.popcount()));
     return true;
   }
   case Intrinsic::ctlz:
   case Intrinsic::cttz: {
-    if (!allBits(Arguments, 1) || Arguments[0].d_bits.isZero())
+    if (!allBits(arguments, 1) || arguments[0].d_bits.isZero())
     {
       return fail("an unsupported intrinsic");
     }
-    const APInt &Operand = Arguments[0].d_bits;
-    unsigned Zeros = Id == Intrinsic::ctlz ? Operand.countl_zero() : Operand.countr_zero();
-    Result = RuntimeValue::fromBits(APInt(Operand.getBitWidth(), Zeros));
+    const APInt &operand = arguments[0].d_bits;
+    unsigned zeros = id == Intrinsic::ctlz ? operand.countl_zero() : operand.countr_zero();
+    result = RuntimeValue::fromBits(APInt(operand.getBitWidth(), zeros));
     return true;
   }
   case Intrinsic::abs:
-    if (!allBits(Arguments, 1) || Arguments[0].d_bits.isMinSignedValue())
+    if (!allBits(arguments, 1) || arguments[0].d_bits.isMinSignedValue())
     {
       return fail("an unsupported intrinsic");
     }
-    Result = RuntimeValue::fromBits(Arguments[0].d_bits.abs());
+    result = RuntimeValue::fromBits(arguments[0].d_bits.abs());
     return true;
   case Intrinsic::fshl:
   case Intrinsic::fshr: {
-    if (!allBits(Arguments, 3))
+    if (!allBits(arguments, 3))
     {
       return fail("an unsupported intrinsic");
     }
-    const APInt &High = Arguments[0].d_bits, &Low = Arguments[1].d_bits;
-    const unsigned Width = High.getBitWidth(), Amount = Arguments[2].d_bits.urem(Width);
-    if (!Amount)
+    const APInt &high = arguments[0].d_bits, &low = arguments[1].d_bits;
+    const unsigned width = high.getBitWidth(), amount = arguments[2].d_bits.urem(width);
+    if (!amount)
     {
-      Result = Id == Intrinsic::fshl ? Arguments[0] : Arguments[1];
+      result = id == Intrinsic::fshl ? arguments[0] : arguments[1];
       return true;
     }
-    const unsigned LeftShift = Id == Intrinsic::fshl ? Amount : Width - Amount;
-    Result = RuntimeValue::fromBits(High.shl(LeftShift) | Low.lshr(Width - LeftShift));
+    const unsigned leftShift = id == Intrinsic::fshl ? amount : width - amount;
+    result = RuntimeValue::fromBits(high.shl(leftShift) | low.lshr(width - leftShift));
     return true;
   }
-  default: return fail("the intrinsic " + Callee->getName());
+  default: return fail("the intrinsic " + callee->getName());
   }
 }
 
-bool IrInterpreter::callHashTablePolicy(const std::vector<RuntimeValue> &Arguments, RuntimeValue &Result)
+bool IrInterpreter::callHashTablePolicy(const std::vector<RuntimeValue> &arguments, RuntimeValue &result)
 {
 #ifdef __GLIBCXX__
   // The table sizes come from the same library the program will link against.
-  Type *SizeType = Type::getInt64Ty(d_module.getContext());
-  RuntimeValue MaxLoad, NextResize;
-  if (!Arguments[0].isAddress())
+  Type *sizeType = Type::getInt64Ty(d_module.getContext());
+  RuntimeValue maxLoad, nextResize;
+  if (!arguments[0].isAddress())
   {
     return fail("a malformed hash table");
   }
-  const MemoryAddress Policy = Arguments[0].d_address, NextResizeField = Policy.advancedBy(8);
-  if (!load(Policy, Type::getFloatTy(d_module.getContext()), MaxLoad) || !MaxLoad.isBits() ||
-      !load(NextResizeField, SizeType, NextResize) || !NextResize.isBits())
+  const MemoryAddress policy = arguments[0].d_address, nextResizeField = policy.advancedBy(8);
+  if (!load(policy, Type::getFloatTy(d_module.getContext()), maxLoad) || !maxLoad.isBits() ||
+      !load(nextResizeField, sizeType, nextResize) || !nextResize.isBits())
   {
     return fail("a malformed hash table");
   }
-  std::__detail::_Prime_rehash_policy RehashPolicy(MaxLoad.d_bits.bitsToFloat());
-  RehashPolicy._M_next_resize = NextResize.d_bits.getZExtValue();
-  for (unsigned Index = 1; Index < Arguments.size(); Index++)
+  std::__detail::_Prime_rehash_policy rehashPolicy(maxLoad.d_bits.bitsToFloat());
+  rehashPolicy._M_next_resize = nextResize.d_bits.getZExtValue();
+  for (unsigned index = 1; index < arguments.size(); index++)
   {
-    if (!Arguments[Index].isBits())
+    if (!arguments[index].isBits())
     {
       return fail("a malformed hash table");
     }
   }
-  auto getNumber = [&](unsigned Index) { return Arguments[Index].d_bits.getZExtValue(); };
-  if (Arguments.size() == 2)
+  auto getNumber = [&](unsigned index) { return arguments[index].d_bits.getZExtValue(); };
+  if (arguments.size() == 2)
   {
-    Result = RuntimeValue::fromBits(APInt(64, RehashPolicy._M_next_bkt(getNumber(1))));
+    result = RuntimeValue::fromBits(APInt(64, rehashPolicy._M_next_bkt(getNumber(1))));
   }
   else
   {
-    auto [NeedsRehash, BucketCount] = RehashPolicy._M_need_rehash(getNumber(1), getNumber(2), getNumber(3));
-    Result = RuntimeValue::fromElements({RuntimeValue::fromBits(APInt(8, NeedsRehash)),
-                                         RuntimeValue::fromBits(APInt(64, NeedsRehash ? BucketCount : 0))});
+    auto [needsRehash, bucketCount] = rehashPolicy._M_need_rehash(getNumber(1), getNumber(2), getNumber(3));
+    result = RuntimeValue::fromElements({RuntimeValue::fromBits(APInt(8, needsRehash)),
+                                         RuntimeValue::fromBits(APInt(64, needsRehash ? bucketCount : 0))});
   }
-  return store(NextResizeField, SizeType, RuntimeValue::fromBits(APInt(64, RehashPolicy._M_next_resize)));
+  return store(nextResizeField, sizeType, RuntimeValue::fromBits(APInt(64, rehashPolicy._M_next_resize)));
 #else
   return fail("a hash table from another standard library");
 #endif
 }
 
-bool IrInterpreter::callByteFunction(StringRef Name, const std::vector<RuntimeValue> &Arguments, RuntimeValue &Result)
+bool IrInterpreter::callByteFunction(StringRef name, const std::vector<RuntimeValue> &arguments, RuntimeValue &result)
 {
-  if (!Arguments[0].isAddress())
+  if (!arguments[0].isAddress())
   {
     return fail("a bad library call");
   }
-  const MemoryAddress First = Arguments[0].d_address;
-  auto getNumber = [&](unsigned Index) { return Arguments[Index].d_bits.getZExtValue(); };
-  std::string FirstBytes, SecondBytes;
-  if (Name == "strlen")
+  const MemoryAddress first = arguments[0].d_address;
+  auto getNumber = [&](unsigned index) { return arguments[index].d_bits.getZExtValue(); };
+  std::string firstBytes, secondBytes;
+  if (name == "strlen")
   {
     do
     {
-      if (!readBytes(First.advancedBy(FirstBytes.size()), 1, FirstBytes))
+      if (!readBytes(first.advancedBy(firstBytes.size()), 1, firstBytes))
       {
         return false;
       }
-    } while (FirstBytes.back());
-    Result = RuntimeValue::fromBits(APInt(64, FirstBytes.size() - 1));
+    } while (firstBytes.back());
+    result = RuntimeValue::fromBits(APInt(64, firstBytes.size() - 1));
     return true;
   }
-  if (Name == "memchr")
+  if (name == "memchr")
   {
     return fail("a call to memchr");
   }
-  if (Name == "_ZSt11_Hash_bytesPKvmm")
+  if (name == "_ZSt11_Hash_bytesPKvmm")
   {
-    if (!Arguments[1].isBits() || !Arguments[2].isBits() || !readBytes(First, getNumber(1), FirstBytes))
+    if (!arguments[1].isBits() || !arguments[2].isBits() || !readBytes(first, getNumber(1), firstBytes))
     {
       return fail("a bad hash call");
     }
-    Result = RuntimeValue::fromBits(APInt(64, std::_Hash_bytes(FirstBytes.data(), FirstBytes.size(), getNumber(2))));
+    result = RuntimeValue::fromBits(APInt(64, std::_Hash_bytes(firstBytes.data(), firstBytes.size(), getNumber(2))));
     return true;
   }
   // memcmp and bcmp
-  if (!Arguments[1].isAddress() || !Arguments[2].isBits() || !readBytes(First, getNumber(2), FirstBytes) ||
-      !readBytes(Arguments[1].d_address, getNumber(2), SecondBytes))
+  if (!arguments[1].isAddress() || !arguments[2].isBits() || !readBytes(first, getNumber(2), firstBytes) ||
+      !readBytes(arguments[1].d_address, getNumber(2), secondBytes))
   {
     return fail("a bad library call");
   }
-  int Order = FirstBytes.compare(SecondBytes);
-  Result = RuntimeValue::fromBits(APInt(32, Order < 0 ? -1 : Order > 0, true));
+  int order = firstBytes.compare(secondBytes);
+  result = RuntimeValue::fromBits(APInt(32, order < 0 ? -1 : order > 0, true));
   return true;
 }
 
-bool IrInterpreter::callByName(Function *Callee, std::vector<RuntimeValue> &Arguments, RuntimeValue &Result)
+bool IrInterpreter::callByName(Function *callee, std::vector<RuntimeValue> &arguments, RuntimeValue &result)
 {
-  const uint64_t MaxAllocation = 1u << 24;
-  const StringRef Name = Callee->getName();
-  if (Name == "_Znwm" || Name == "_Znam")
+  const uint64_t maxAllocation = 1u << 24;
+  const StringRef name = callee->getName();
+  if (name == "_Znwm" || name == "_Znam")
   {
-    if (!allBits(Arguments, 1) || Arguments[0].d_bits.getZExtValue() > MaxAllocation)
+    if (!allBits(arguments, 1) || arguments[0].d_bits.getZExtValue() > maxAllocation)
     {
       return fail("a very large allocation");
     }
-    Result = RuntimeValue::fromAddress({addBlock(MemoryBlock::Kind::Heap, Arguments[0].d_bits.getZExtValue()), 0});
+    result = RuntimeValue::fromAddress({addBlock(MemoryBlock::Kind::Heap, arguments[0].d_bits.getZExtValue()), 0});
     return true;
   }
-  if (Name == "_ZdlPv" || Name == "_ZdlPvm" || Name == "_ZdaPv" || Name == "_ZdaPvm")
+  if (name == "_ZdlPv" || name == "_ZdlPvm" || name == "_ZdaPv" || name == "_ZdaPvm")
   {
-    if (!Arguments[0].isAddress())
+    if (!arguments[0].isAddress())
     {
       return fail("a bad delete");
     }
-    const MemoryAddress Deleted = Arguments[0].d_address;
-    if (Deleted.isNull())
+    const MemoryAddress deleted = arguments[0].d_address;
+    if (deleted.isNull())
     {
       return true;
     }
-    MemoryBlock &Block = d_memory[Deleted.d_block];
-    if (Block.d_kind != MemoryBlock::Kind::Heap || Block.d_isFreed || Deleted.d_offset)
+    MemoryBlock &block = d_memory[deleted.d_block];
+    if (block.d_kind != MemoryBlock::Kind::Heap || block.d_isFreed || deleted.d_offset)
     {
       return fail("a bad delete");
     }
-    Block.d_isFreed = true;
+    block.d_isFreed = true;
     return true;
   }
-  if (Name == "__cxa_atexit")
+  if (name == "__cxa_atexit")
   {
-    if (!Arguments[0].isAddress() || !Arguments[1].isAddress() ||
-        d_memory[Arguments[0].d_address.d_block].d_kind != MemoryBlock::Kind::Function)
+    if (!arguments[0].isAddress() || !arguments[1].isAddress() ||
+        d_memory[arguments[0].d_address.d_block].d_kind != MemoryBlock::Kind::Function)
     {
       return fail("an unusual exit handler");
     }
     d_exitHandlers.push_back(
-        {cast<Function>(d_memory[Arguments[0].d_address.d_block].d_global), Arguments[1].d_address});
-    Result = RuntimeValue::fromBits(APInt(32, 0));
+        {cast<Function>(d_memory[arguments[0].d_address.d_block].d_global), arguments[1].d_address});
+    result = RuntimeValue::fromBits(APInt(32, 0));
     return true;
   }
-  if (Name == "_ZSt29_Rb_tree_insert_and_rebalancebPSt18_Rb_tree_node_baseS0_RS_")
+  if (name == "_ZSt29_Rb_tree_insert_and_rebalancebPSt18_Rb_tree_node_baseS0_RS_")
   {
-    if (!allBits(Arguments, 1) || !Arguments[1].isAddress() || !Arguments[2].isAddress() || !Arguments[3].isAddress())
+    if (!allBits(arguments, 1) || !arguments[1].isAddress() || !arguments[2].isAddress() || !arguments[3].isAddress())
     {
       return fail("a malformed tree");
     }
-    return insertTreeNode(!Arguments[0].d_bits.isZero(), Arguments[1].d_address, Arguments[2].d_address,
-                          Arguments[3].d_address);
+    return insertTreeNode(!arguments[0].d_bits.isZero(), arguments[1].d_address, arguments[2].d_address,
+                          arguments[3].d_address);
   }
-  if (Name.starts_with("_ZSt18_Rb_tree_decrement") || Name.starts_with("_ZSt18_Rb_tree_increment"))
+  if (name.starts_with("_ZSt18_Rb_tree_decrement") || name.starts_with("_ZSt18_Rb_tree_increment"))
   {
-    return Arguments[0].isAddress() ? stepTreeIterator(Arguments[0].d_address, Name.contains("increment"), Result)
+    return arguments[0].isAddress() ? stepTreeIterator(arguments[0].d_address, name.contains("increment"), result)
                                     : fail("a malformed tree");
   }
 #ifdef __GLIBCXX__
-  if (Name == "_ZNKSt8__detail20_Prime_rehash_policy11_M_next_bktEm" ||
-      Name == "_ZNKSt8__detail20_Prime_rehash_policy14_M_need_rehashEmmm")
+  if (name == "_ZNKSt8__detail20_Prime_rehash_policy11_M_next_bktEm" ||
+      name == "_ZNKSt8__detail20_Prime_rehash_policy14_M_need_rehashEmmm")
   {
-    return callHashTablePolicy(Arguments, Result);
+    return callHashTablePolicy(arguments, result);
   }
 #endif
-  if (Name == "_ZSt11_Hash_bytesPKvmm" || Name == "memcmp" || Name == "bcmp" || Name == "strlen" || Name == "memchr")
+  if (name == "_ZSt11_Hash_bytesPKvmm" || name == "memcmp" || name == "bcmp" || name == "strlen" || name == "memchr")
   {
-    return callByteFunction(Name, Arguments, Result);
+    return callByteFunction(name, arguments, result);
   }
-  if (Callee->isDeclaration())
+  if (callee->isDeclaration())
   {
-    return fail("a call to " + Name + ", whose code is not visible");
+    return fail("a call to " + name + ", whose code is not visible");
   }
-  return execute(Callee, Arguments, Result);
+  return execute(callee, arguments, result);
 }
 
-bool IrInterpreter::call(CallBase &Call, std::vector<RuntimeValue> &Arguments, RuntimeValue &Result)
+bool IrInterpreter::call(CallBase &call, std::vector<RuntimeValue> &arguments, RuntimeValue &result)
 {
-  Function *Callee = Call.getCalledFunction();
-  if (!Callee)
+  Function *callee = call.getCalledFunction();
+  if (!callee)
   {
     return fail("an indirect call");
   }
-  for (unsigned Index = 0; Index < Arguments.size(); Index++)
+  for (unsigned index = 0; index < arguments.size(); index++)
   {
-    if (Arguments[Index].isPoison() && Call.isPassingUndefUB(Index))
+    if (arguments[index].isPoison() && call.isPassingUndefUB(index))
     {
       return fail("an uninitialised argument");
     }
   }
-  if (auto *MemoryCall = dyn_cast<MemIntrinsic>(&Call))
+  if (auto *memoryCall = dyn_cast<MemIntrinsic>(&call))
   {
-    return callMemoryIntrinsic(*MemoryCall, Arguments);
+    return callMemoryIntrinsic(*memoryCall, arguments);
   }
-  if (Callee->getIntrinsicID() != Intrinsic::not_intrinsic)
+  if (callee->getIntrinsicID() != Intrinsic::not_intrinsic)
   {
-    return callIntrinsic(Callee, Arguments, Result);
+    return callIntrinsic(callee, arguments, result);
   }
-  return callByName(Callee, Arguments, Result);
+  return callByName(callee, arguments, result);
 }
 
 // --- execution --------------------------------------------------------------
 
-std::optional<RuntimeValue> IrInterpreter::run(Function *Function, std::vector<RuntimeValue> Arguments)
+std::optional<RuntimeValue> IrInterpreter::run(Function *function, std::vector<RuntimeValue> arguments)
 {
-  RuntimeValue Result;
-  if (!d_failureReason.empty() || !execute(Function, Arguments, Result))
+  RuntimeValue result;
+  if (!d_failureReason.empty() || !execute(function, arguments, result))
   {
     return std::nullopt;
   }
-  return Result;
+  return result;
 }
 
-bool IrInterpreter::evaluateConstant(Constant *Constant, RuntimeValue &Result)
+bool IrInterpreter::evaluateConstant(Constant *constant, RuntimeValue &result)
 {
-  if (auto *Integer = dyn_cast<ConstantInt>(Constant))
+  if (auto *integer = dyn_cast<ConstantInt>(constant))
   {
-    Result = RuntimeValue::fromBits(Integer->getValue());
+    result = RuntimeValue::fromBits(integer->getValue());
     return true;
   }
-  if (auto *Float = dyn_cast<ConstantFP>(Constant))
+  if (auto *constantFloat = dyn_cast<ConstantFP>(constant))
   {
-    Result = RuntimeValue::fromBits(Float->getValueAPF().bitcastToAPInt());
+    result = RuntimeValue::fromBits(constantFloat->getValueAPF().bitcastToAPInt());
     return true;
   }
-  if (isa<ConstantPointerNull>(Constant))
+  if (isa<ConstantPointerNull>(constant))
   {
-    Result = RuntimeValue::fromAddress({});
+    result = RuntimeValue::fromAddress({});
     return true;
   }
-  if (isa<UndefValue>(Constant))
+  if (isa<UndefValue>(constant))
   {
-    Result = RuntimeValue();
+    result = RuntimeValue();
     return true;
   }
-  if (Constant->getType()->isPointerTy())
+  if (constant->getType()->isPointerTy())
   {
-    APInt Offset(64, 0);
-    auto *Base = Constant->stripAndAccumulateConstantOffsets(d_dataLayout, Offset, true);
-    if (auto *Global = dyn_cast<GlobalValue>(Base))
+    APInt offset(64, 0);
+    auto *base = constant->stripAndAccumulateConstantOffsets(d_dataLayout, offset, true);
+    if (auto *global = dyn_cast<GlobalValue>(base))
     {
-      Result = RuntimeValue::fromAddress({blockFor(Global), Offset.getSExtValue()});
+      result = RuntimeValue::fromAddress({blockFor(global), offset.getSExtValue()});
       return true;
     }
   }
-  if (Constant->getType()->isAggregateType())
+  if (constant->getType()->isAggregateType())
   {
-    std::vector<RuntimeValue> Elements;
-    for (unsigned Index = 0; auto *Element = Constant->getAggregateElement(Index); Index++)
+    std::vector<RuntimeValue> elements;
+    for (unsigned index = 0; auto *element = constant->getAggregateElement(index); index++)
     {
-      if (!evaluateConstant(Element, Elements.emplace_back()))
+      if (!evaluateConstant(element, elements.emplace_back()))
       {
         return false;
       }
     }
-    Result = RuntimeValue::fromElements(std::move(Elements));
+    result = RuntimeValue::fromElements(std::move(elements));
     return true;
   }
   return fail("a constant it cannot evaluate");
 }
 
-bool IrInterpreter::evaluateOperand(const ValueMap &Values, Value *Operand, RuntimeValue &Result)
+bool IrInterpreter::evaluateOperand(const ValueMap &values, Value *operand, RuntimeValue &result)
 {
-  if (auto *ConstantOperand = dyn_cast<Constant>(Operand))
+  if (auto *constantOperand = dyn_cast<Constant>(operand))
   {
-    return evaluateConstant(ConstantOperand, Result);
+    return evaluateConstant(constantOperand, result);
   }
-  auto Found = Values.find(Operand);
-  if (Found == Values.end())
+  auto found = values.find(operand);
+  if (found == values.end())
   {
     return fail("an unsupported value");
   }
-  Result = Found->second;
+  result = found->second;
   return true;
 }
 
-bool IrInterpreter::evaluateAddress(GEPOperator &Address, const ValueMap &Values, RuntimeValue &Result)
+bool IrInterpreter::evaluateAddress(GEPOperator &address, const ValueMap &values, RuntimeValue &result)
 {
-  SmallMapVector<Value *, APInt, 4> VariableOffsets;
-  APInt Offset(64, 0);
-  RuntimeValue Base;
-  if (!Address.getType()->isPointerTy() || !Address.collectOffset(d_dataLayout, 64, VariableOffsets, Offset) ||
-      !evaluateOperand(Values, Address.getPointerOperand(), Base))
+  SmallMapVector<Value *, APInt, 4> variableOffsets;
+  APInt offset(64, 0);
+  RuntimeValue base;
+  if (!address.getType()->isPointerTy() || !address.collectOffset(d_dataLayout, 64, variableOffsets, offset) ||
+      !evaluateOperand(values, address.getPointerOperand(), base))
   {
     return fail("unsupported address arithmetic");
   }
-  for (auto &[Variable, Scale] : VariableOffsets)
+  for (auto &[variable, scale] : variableOffsets)
   {
-    RuntimeValue Index;
-    if (!evaluateOperand(Values, Variable, Index))
+    RuntimeValue index;
+    if (!evaluateOperand(values, variable, index))
     {
       return false;
     }
-    if (!Index.isBits())
+    if (!index.isBits())
     {
       return fail("unsupported address arithmetic");
     }
-    Offset += Index.d_bits.sextOrTrunc(64) * Scale;
+    offset += index.d_bits.sextOrTrunc(64) * scale;
   }
-  if (Address.hasNoUnsignedWrap() && Offset.isNegative())
+  if (address.hasNoUnsignedWrap() && offset.isNegative())
   {
     return fail("unsupported address arithmetic");
   }
-  if (!Base.isAddress())
+  if (!base.isAddress())
   {
     return true;
   }
-  const MemoryAddress Moved = Base.d_address.advancedBy(Offset.getSExtValue());
+  const MemoryAddress moved = base.d_address.advancedBy(offset.getSExtValue());
   // An out-of-range address may be undefined behaviour; do not guess.
-  bool IsOutOfRange = Moved.isNull() ? Moved.d_offset != 0
-                                     : Moved.d_offset < 0 || uint64_t(Moved.d_offset) > d_memory[Moved.d_block].size();
-  if (IsOutOfRange)
+  bool isOutOfRange = moved.isNull() ? moved.d_offset != 0
+                                     : moved.d_offset < 0 || uint64_t(moved.d_offset) > d_memory[moved.d_block].size();
+  if (isOutOfRange)
   {
     return fail("an out-of-range address");
   }
-  Result = RuntimeValue::fromAddress(Moved);
+  result = RuntimeValue::fromAddress(moved);
   return true;
 }
 
-bool IrInterpreter::evaluateAggregate(Instruction &Inst, const ValueMap &Values, RuntimeValue &Result)
+bool IrInterpreter::evaluateAggregate(Instruction &inst, const ValueMap &values, RuntimeValue &result)
 {
-  auto *Extract = dyn_cast<ExtractValueInst>(&Inst);
-  ArrayRef<unsigned> Indices = Extract ? Extract->getIndices() : cast<InsertValueInst>(Inst).getIndices();
-  RuntimeValue Aggregate;
-  if (Indices.size() != 1 || !evaluateOperand(Values, Inst.getOperand(0), Aggregate))
+  auto *extract = dyn_cast<ExtractValueInst>(&inst);
+  ArrayRef<unsigned> indices = extract ? extract->getIndices() : cast<InsertValueInst>(inst).getIndices();
+  RuntimeValue aggregate;
+  if (indices.size() != 1 || !evaluateOperand(values, inst.getOperand(0), aggregate))
   {
     return fail("a nested aggregate");
   }
-  if (Aggregate.isPoison())
+  if (aggregate.isPoison())
   {
-    auto *Struct = dyn_cast<StructType>(Inst.getOperand(0)->getType());
-    if (!Struct)
+    auto *structType = dyn_cast<StructType>(inst.getOperand(0)->getType());
+    if (!structType)
     {
       return fail("a nested aggregate");
     }
-    Aggregate = RuntimeValue::fromElements(std::vector<RuntimeValue>(Struct->getNumElements()));
+    aggregate = RuntimeValue::fromElements(std::vector<RuntimeValue>(structType->getNumElements()));
   }
-  RuntimeValue &Element = Aggregate.d_elements[Indices[0]];
-  if (Extract)
+  RuntimeValue &element = aggregate.d_elements[indices[0]];
+  if (extract)
   {
-    Result = Element;
+    result = element;
     return true;
   }
-  if (!evaluateOperand(Values, Inst.getOperand(1), Element))
+  if (!evaluateOperand(values, inst.getOperand(1), element))
   {
     return false;
   }
-  Result = Aggregate;
+  result = aggregate;
   return true;
 }
 
-bool IrInterpreter::evaluateComparison(ICmpInst &Compare, const RuntimeValue &Left, const RuntimeValue &Right,
-                                       RuntimeValue &Result)
+bool IrInterpreter::evaluateComparison(ICmpInst &compare, const RuntimeValue &left, const RuntimeValue &right,
+                                       RuntimeValue &result)
 {
-  if (Left.isBits() && Right.isBits())
+  if (left.isBits() && right.isBits())
   {
-    if (Compare.hasSameSign() && Left.d_bits.isNegative() != Right.d_bits.isNegative())
+    if (compare.hasSameSign() && left.d_bits.isNegative() != right.d_bits.isNegative())
     {
       return true; // poison
     }
-    Result = RuntimeValue::fromBits(APInt(1, ICmpInst::compare(Left.d_bits, Right.d_bits, Compare.getPredicate())));
+    result = RuntimeValue::fromBits(APInt(1, ICmpInst::compare(left.d_bits, right.d_bits, compare.getPredicate())));
     return true;
   }
-  if (Left.isAddress() && Right.isAddress())
+  if (left.isAddress() && right.isAddress())
   {
-    const MemoryAddress First = Left.d_address, Second = Right.d_address;
-    if (First.d_block == Second.d_block)
+    const MemoryAddress first = left.d_address, second = right.d_address;
+    if (first.d_block == second.d_block)
     {
-      bool Holds = ICmpInst::compare(APInt(64, First.d_offset, true), APInt(64, Second.d_offset, true),
-                                     Compare.getUnsignedPredicate());
-      Result = RuntimeValue::fromBits(APInt(1, Holds));
+      bool holds = ICmpInst::compare(APInt(64, first.d_offset, true), APInt(64, second.d_offset, true),
+                                     compare.getUnsignedPredicate());
+      result = RuntimeValue::fromBits(APInt(1, holds));
       return true;
     }
     // Different objects differ, except that one-past-the-end is unknown.
-    auto isInsideObject = [&](MemoryAddress Address) {
-      const MemoryBlock &Block = d_memory[Address.d_block];
-      return (Address.d_offset >= 0 && uint64_t(Address.d_offset) < Block.size()) ||
-             Block.d_kind == MemoryBlock::Kind::Function;
+    auto isInsideObject = [&](MemoryAddress address) {
+      const MemoryBlock &block = d_memory[address.d_block];
+      return (address.d_offset >= 0 && uint64_t(address.d_offset) < block.size()) ||
+             block.d_kind == MemoryBlock::Kind::Function;
     };
-    bool KnownToDiffer = First.isNull() || Second.isNull() || (isInsideObject(First) && isInsideObject(Second));
-    if (!Compare.isEquality() || !KnownToDiffer)
+    bool knownToDiffer = first.isNull() || second.isNull() || (isInsideObject(first) && isInsideObject(second));
+    if (!compare.isEquality() || !knownToDiffer)
     {
       return fail("a comparison of unrelated addresses");
     }
-    Result = RuntimeValue::fromBits(APInt(1, Compare.getPredicate() == ICmpInst::ICMP_NE));
+    result = RuntimeValue::fromBits(APInt(1, compare.getPredicate() == ICmpInst::ICMP_NE));
     return true;
   }
-  if (!Left.isPoison() && !Right.isPoison())
+  if (!left.isPoison() && !right.isPoison())
   {
     return fail("a comparison of an address and a number");
   }
   return true;
 }
 
-bool IrInterpreter::evaluateFloatArithmetic(BinaryOperator &Binary, const APInt &Left, const APInt &Right,
-                                            RuntimeValue &Result)
+bool IrInterpreter::evaluateFloatArithmetic(BinaryOperator &binary, const APInt &left, const APInt &right,
+                                            RuntimeValue &result)
 {
-  if (Binary.getFastMathFlags().any())
+  if (binary.getFastMathFlags().any())
   {
     return fail("fast-math floating point");
   }
-  const fltSemantics &Semantics = Binary.getType()->getFltSemantics();
-  const auto Rounding = APFloat::rmNearestTiesToEven;
-  APFloat Computed(Semantics, Left);
-  const APFloat Operand(Semantics, Right);
-  switch (Binary.getOpcode())
+  const fltSemantics &semantics = binary.getType()->getFltSemantics();
+  const auto rounding = APFloat::rmNearestTiesToEven;
+  APFloat computed(semantics, left);
+  const APFloat operand(semantics, right);
+  switch (binary.getOpcode())
   {
-  case Instruction::FAdd: Computed.add(Operand, Rounding); break;
-  case Instruction::FSub: Computed.subtract(Operand, Rounding); break;
-  case Instruction::FMul: Computed.multiply(Operand, Rounding); break;
-  case Instruction::FDiv: Computed.divide(Operand, Rounding); break;
+  case Instruction::FAdd: computed.add(operand, rounding); break;
+  case Instruction::FSub: computed.subtract(operand, rounding); break;
+  case Instruction::FMul: computed.multiply(operand, rounding); break;
+  case Instruction::FDiv: computed.divide(operand, rounding); break;
   default: return fail("unsupported floating point");
   }
-  if (Computed.isNaN())
+  if (computed.isNaN())
   {
     return fail("a NaN result");
   }
-  Result = RuntimeValue::fromBits(Computed.bitcastToAPInt());
+  result = RuntimeValue::fromBits(computed.bitcastToAPInt());
   return true;
 }
 
-bool IrInterpreter::evaluateIntegerArithmetic(BinaryOperator &Binary, const APInt &Left, const APInt &Right,
-                                              RuntimeValue &Result)
+bool IrInterpreter::evaluateIntegerArithmetic(BinaryOperator &binary, const APInt &left, const APInt &right,
+                                              RuntimeValue &result)
 {
-  const unsigned Width = Left.getBitWidth();
-  bool NoSignedWrap = false, NoUnsignedWrap = false, IsExact = false;
-  if (auto *Overflowing = dyn_cast<OverflowingBinaryOperator>(&Binary))
+  const unsigned width = left.getBitWidth();
+  bool noSignedWrap = false, noUnsignedWrap = false, isExact = false;
+  if (auto *overflowing = dyn_cast<OverflowingBinaryOperator>(&binary))
   {
-    NoSignedWrap = Overflowing->hasNoSignedWrap();
-    NoUnsignedWrap = Overflowing->hasNoUnsignedWrap();
+    noSignedWrap = overflowing->hasNoSignedWrap();
+    noUnsignedWrap = overflowing->hasNoUnsignedWrap();
   }
-  if (auto *PossiblyExact = dyn_cast<PossiblyExactOperator>(&Binary))
+  if (auto *possiblyExact = dyn_cast<PossiblyExactOperator>(&binary))
   {
-    IsExact = PossiblyExact->isExact();
+    isExact = possiblyExact->isExact();
   }
-  bool SignedOverflow = false, UnsignedOverflow = false, IsPoison = false;
-  APInt Computed(Width, 0);
-  const auto Opcode = Binary.getOpcode();
-  switch (Opcode)
+  bool signedOverflow = false, unsignedOverflow = false, isPoison = false;
+  APInt computed(width, 0);
+  const auto opcode = binary.getOpcode();
+  switch (opcode)
   {
   case Instruction::Add:
-    Computed = Left.sadd_ov(Right, SignedOverflow);
-    (void)Left.uadd_ov(Right, UnsignedOverflow);
+    computed = left.sadd_ov(right, signedOverflow);
+    (void)left.uadd_ov(right, unsignedOverflow);
     break;
   case Instruction::Sub:
-    Computed = Left.ssub_ov(Right, SignedOverflow);
-    (void)Left.usub_ov(Right, UnsignedOverflow);
+    computed = left.ssub_ov(right, signedOverflow);
+    (void)left.usub_ov(right, unsignedOverflow);
     break;
   case Instruction::Mul:
-    Computed = Left.smul_ov(Right, SignedOverflow);
-    (void)Left.umul_ov(Right, UnsignedOverflow);
+    computed = left.smul_ov(right, signedOverflow);
+    (void)left.umul_ov(right, unsignedOverflow);
     break;
-  case Instruction::And: Computed = Left & Right; break;
+  case Instruction::And: computed = left & right; break;
   case Instruction::Or:
-    Computed = Left | Right;
-    IsPoison = cast<PossiblyDisjointInst>(Binary).isDisjoint() && Left.intersects(Right);
+    computed = left | right;
+    isPoison = cast<PossiblyDisjointInst>(binary).isDisjoint() && left.intersects(right);
     break;
-  case Instruction::Xor: Computed = Left ^ Right; break;
+  case Instruction::Xor: computed = left ^ right; break;
   case Instruction::Shl:
-    IsPoison = Right.uge(Width);
-    if (IsPoison)
+    isPoison = right.uge(width);
+    if (isPoison)
     {
       break;
     }
-    Computed = Left.sshl_ov(Right, SignedOverflow);
-    (void)Left.ushl_ov(Right, UnsignedOverflow);
+    computed = left.sshl_ov(right, signedOverflow);
+    (void)left.ushl_ov(right, unsignedOverflow);
     break;
   case Instruction::LShr:
   case Instruction::AShr:
-    IsPoison = Right.uge(Width);
-    if (IsPoison)
+    isPoison = right.uge(width);
+    if (isPoison)
     {
       break;
     }
-    Computed = Opcode == Instruction::LShr ? Left.lshr(Right) : Left.ashr(Right);
-    IsPoison = IsExact && Computed.shl(Right) != Left;
+    computed = opcode == Instruction::LShr ? left.lshr(right) : left.ashr(right);
+    isPoison = isExact && computed.shl(right) != left;
     break;
   case Instruction::UDiv:
   case Instruction::URem:
   case Instruction::SDiv:
   case Instruction::SRem: {
-    bool IsSigned = Opcode == Instruction::SDiv || Opcode == Instruction::SRem;
-    if (Right.isZero() || (IsSigned && Left.isMinSignedValue() && Right.isAllOnes()))
+    bool isSigned = opcode == Instruction::SDiv || opcode == Instruction::SRem;
+    if (right.isZero() || (isSigned && left.isMinSignedValue() && right.isAllOnes()))
     {
       return fail("an undefined division");
     }
-    Computed = Opcode == Instruction::UDiv   ? Left.udiv(Right)
-               : Opcode == Instruction::URem ? Left.urem(Right)
-               : Opcode == Instruction::SDiv ? Left.sdiv(Right)
-                                             : Left.srem(Right);
-    IsPoison = IsExact && Computed * Right != Left;
+    computed = opcode == Instruction::UDiv   ? left.udiv(right)
+               : opcode == Instruction::URem ? left.urem(right)
+               : opcode == Instruction::SDiv ? left.sdiv(right)
+                                             : left.srem(right);
+    isPoison = isExact && computed * right != left;
     break;
   }
   default: return fail("an unsupported operation");
   }
-  IsPoison |= (NoSignedWrap && SignedOverflow) || (NoUnsignedWrap && UnsignedOverflow);
-  if (!IsPoison)
+  isPoison |= (noSignedWrap && signedOverflow) || (noUnsignedWrap && unsignedOverflow);
+  if (!isPoison)
   {
-    Result = RuntimeValue::fromBits(Computed);
+    result = RuntimeValue::fromBits(computed);
   }
   return true;
 }
 
-bool IrInterpreter::evaluateBinary(BinaryOperator &Binary, const RuntimeValue &Left, const RuntimeValue &Right,
-                                   RuntimeValue &Result)
+bool IrInterpreter::evaluateBinary(BinaryOperator &binary, const RuntimeValue &left, const RuntimeValue &right,
+                                   RuntimeValue &result)
 {
-  if (Left.isAddress() || Right.isAddress())
+  if (left.isAddress() || right.isAddress())
   {
-    bool IsDistance = Binary.getOpcode() == Instruction::Sub && Left.isAddress() && Right.isAddress() &&
-                      Left.d_address.d_block == Right.d_address.d_block;
-    if (!IsDistance)
+    bool isDistance = binary.getOpcode() == Instruction::Sub && left.isAddress() && right.isAddress() &&
+                      left.d_address.d_block == right.d_address.d_block;
+    if (!isDistance)
     {
       return fail("arithmetic on an address");
     }
-    Result = RuntimeValue::fromBits(APInt(64, Left.d_address.d_offset - Right.d_address.d_offset, true));
+    result = RuntimeValue::fromBits(APInt(64, left.d_address.d_offset - right.d_address.d_offset, true));
     return true;
   }
-  if (Left.isBits() && Right.isBits())
+  if (left.isBits() && right.isBits())
   {
-    Type *Type = Binary.getType();
-    if (Type->isFloatTy() || Type->isDoubleTy())
+    Type *type = binary.getType();
+    if (type->isFloatTy() || type->isDoubleTy())
     {
-      return evaluateFloatArithmetic(Binary, Left.d_bits, Right.d_bits, Result);
+      return evaluateFloatArithmetic(binary, left.d_bits, right.d_bits, result);
     }
-    if (Type->isIntegerTy())
+    if (type->isIntegerTy())
     {
-      return evaluateIntegerArithmetic(Binary, Left.d_bits, Right.d_bits, Result);
+      return evaluateIntegerArithmetic(binary, left.d_bits, right.d_bits, result);
     }
     return fail("a vector operation");
   }
-  if (Binary.isIntDivRem())
+  if (binary.isIntDivRem())
   {
     return fail("an undefined division");
   }
   return true;
 }
 
-bool IrInterpreter::evaluateCast(CastInst &Cast, const RuntimeValue &Operand, RuntimeValue &Result)
+bool IrInterpreter::evaluateCast(CastInst &castInst, const RuntimeValue &operand, RuntimeValue &result)
 {
-  Type *Source = Cast.getSrcTy(), *Target = Cast.getDestTy();
-  if (Target->isVectorTy() || Source->isVectorTy())
+  Type *source = castInst.getSrcTy(), *target = castInst.getDestTy();
+  if (target->isVectorTy() || source->isVectorTy())
   {
     return fail("a vector operation");
   }
-  if (Operand.isAddress())
+  if (operand.isAddress())
   {
-    if (!isa<PtrToIntInst>(Cast) && !isa<IntToPtrInst>(Cast))
+    if (!isa<PtrToIntInst>(castInst) && !isa<IntToPtrInst>(castInst))
     {
       return fail("arithmetic on an address");
     }
-    if (d_dataLayout.getTypeSizeInBits(Target) != 64)
+    if (d_dataLayout.getTypeSizeInBits(target) != 64)
     {
       return fail("arithmetic on an address");
     }
-    Result = Operand;
+    result = operand;
     return true;
   }
-  if (!Operand.isBits())
+  if (!operand.isBits())
   {
     return true;
   }
-  const APInt &Bits = Operand.d_bits;
-  const unsigned TargetWidth = Target->getPrimitiveSizeInBits();
-  switch (Cast.getOpcode())
+  const APInt &bits = operand.d_bits;
+  const unsigned targetWidth = target->getPrimitiveSizeInBits();
+  switch (castInst.getOpcode())
   {
   case Instruction::Trunc: {
-    auto &Truncate = cast<TruncInst>(Cast);
-    APInt Truncated = Bits.trunc(TargetWidth);
-    bool IsPoison = (Truncate.hasNoUnsignedWrap() && Truncated.zext(Bits.getBitWidth()) != Bits) ||
-                    (Truncate.hasNoSignedWrap() && Truncated.sext(Bits.getBitWidth()) != Bits);
-    if (!IsPoison)
+    auto &truncate = cast<TruncInst>(castInst);
+    APInt truncated = bits.trunc(targetWidth);
+    bool isPoison = (truncate.hasNoUnsignedWrap() && truncated.zext(bits.getBitWidth()) != bits) ||
+                    (truncate.hasNoSignedWrap() && truncated.sext(bits.getBitWidth()) != bits);
+    if (!isPoison)
     {
-      Result = RuntimeValue::fromBits(Truncated);
+      result = RuntimeValue::fromBits(truncated);
     }
     return true;
   }
   case Instruction::ZExt:
-    if (!(Cast.hasNonNeg() && Bits.isNegative()))
+    if (!(castInst.hasNonNeg() && bits.isNegative()))
     {
-      Result = RuntimeValue::fromBits(Bits.zext(TargetWidth));
+      result = RuntimeValue::fromBits(bits.zext(targetWidth));
     }
     return true;
-  case Instruction::SExt: Result = RuntimeValue::fromBits(Bits.sext(TargetWidth)); return true;
-  case Instruction::BitCast: Result = Operand; return true;
+  case Instruction::SExt: result = RuntimeValue::fromBits(bits.sext(targetWidth)); return true;
+  case Instruction::BitCast: result = operand; return true;
   case Instruction::SIToFP:
   case Instruction::UIToFP: {
-    if (!Target->isFloatTy() && !Target->isDoubleTy())
+    if (!target->isFloatTy() && !target->isDoubleTy())
     {
       return fail("unsupported floating point");
     }
-    if (isa<UIToFPInst>(Cast) && Cast.hasNonNeg() && Bits.isNegative())
+    if (isa<UIToFPInst>(castInst) && castInst.hasNonNeg() && bits.isNegative())
     {
       return fail("unsupported floating point");
     }
-    APFloat Converted(Target->getFltSemantics());
-    Converted.convertFromAPInt(Bits, isa<SIToFPInst>(Cast), APFloat::rmNearestTiesToEven);
-    Result = RuntimeValue::fromBits(Converted.bitcastToAPInt());
+    APFloat converted(target->getFltSemantics());
+    converted.convertFromAPInt(bits, isa<SIToFPInst>(castInst), APFloat::rmNearestTiesToEven);
+    result = RuntimeValue::fromBits(converted.bitcastToAPInt());
     return true;
   }
   case Instruction::FPToSI:
   case Instruction::FPToUI: {
-    APSInt Converted(TargetWidth, isa<FPToUIInst>(Cast));
-    bool IsExact = false;
-    auto Status = APFloat(Source->getFltSemantics(), Bits).convertToInteger(Converted, APFloat::rmTowardZero, &IsExact);
-    if (Status & APFloat::opInvalidOp)
+    APSInt converted(targetWidth, isa<FPToUIInst>(castInst));
+    bool isExact = false;
+    auto status = APFloat(source->getFltSemantics(), bits).convertToInteger(converted, APFloat::rmTowardZero, &isExact);
+    if (status & APFloat::opInvalidOp)
     {
       return fail("an out-of-range conversion");
     }
-    Result = RuntimeValue::fromBits(Converted);
+    result = RuntimeValue::fromBits(converted);
     return true;
   }
   case Instruction::FPExt:
   case Instruction::FPTrunc: {
-    APFloat Converted(Source->getFltSemantics(), Bits);
-    bool LosesInformation = false;
-    if (Cast.getFastMathFlags().any() || Converted.isNaN())
+    APFloat converted(source->getFltSemantics(), bits);
+    bool losesInformation = false;
+    if (castInst.getFastMathFlags().any() || converted.isNaN())
     {
       return fail("unsupported floating point");
     }
-    Converted.convert(Target->getFltSemantics(), APFloat::rmNearestTiesToEven, &LosesInformation);
-    Result = RuntimeValue::fromBits(Converted.bitcastToAPInt());
+    converted.convert(target->getFltSemantics(), APFloat::rmNearestTiesToEven, &losesInformation);
+    result = RuntimeValue::fromBits(converted.bitcastToAPInt());
     return true;
   }
   case Instruction::IntToPtr:
-    if (!Bits.isZero())
+    if (!bits.isZero())
     {
       return fail("an integer used as a pointer");
     }
-    Result = RuntimeValue::fromAddress({});
+    result = RuntimeValue::fromAddress({});
     return true;
   default: return fail("an unsupported conversion");
   }
 }
 
 // Everything except calls, local variables and control flow.
-bool IrInterpreter::evaluateInstruction(Instruction &Inst, const ValueMap &Values, RuntimeValue &Result)
+bool IrInterpreter::evaluateInstruction(Instruction &inst, const ValueMap &values, RuntimeValue &result)
 {
-  if (auto *Load = dyn_cast<LoadInst>(&Inst))
+  if (auto *loadInst = dyn_cast<LoadInst>(&inst))
   {
-    RuntimeValue Address;
-    if (!Load->isSimple())
+    RuntimeValue address;
+    if (!loadInst->isSimple())
     {
       return fail("a volatile or atomic access");
     }
-    if (!evaluateOperand(Values, Load->getPointerOperand(), Address))
+    if (!evaluateOperand(values, loadInst->getPointerOperand(), address))
     {
       return false;
     }
-    return (Address.isAddress() && load(Address.d_address, Inst.getType(), Result)) || fail("a bad load");
+    return (address.isAddress() && load(address.d_address, inst.getType(), result)) || fail("a bad load");
   }
-  if (auto *Store = dyn_cast<StoreInst>(&Inst))
+  if (auto *storeInst = dyn_cast<StoreInst>(&inst))
   {
-    RuntimeValue Address, Stored;
-    if (!Store->isSimple())
+    RuntimeValue address, stored;
+    if (!storeInst->isSimple())
     {
       return fail("a volatile or atomic access");
     }
-    if (!evaluateOperand(Values, Store->getPointerOperand(), Address) ||
-        !evaluateOperand(Values, Store->getValueOperand(), Stored))
+    if (!evaluateOperand(values, storeInst->getPointerOperand(), address) ||
+        !evaluateOperand(values, storeInst->getValueOperand(), stored))
     {
       return false;
     }
-    return (Address.isAddress() && store(Address.d_address, Store->getValueOperand()->getType(), Stored)) ||
+    return (address.isAddress() && store(address.d_address, storeInst->getValueOperand()->getType(), stored)) ||
            fail("a bad store");
   }
-  if (auto *Address = dyn_cast<GEPOperator>(&Inst))
+  if (auto *address = dyn_cast<GEPOperator>(&inst))
   {
-    return evaluateAddress(*Address, Values, Result);
+    return evaluateAddress(*address, values, result);
   }
-  if (isa<ExtractValueInst>(Inst) || isa<InsertValueInst>(Inst))
+  if (isa<ExtractValueInst>(inst) || isa<InsertValueInst>(inst))
   {
-    return evaluateAggregate(Inst, Values, Result);
+    return evaluateAggregate(inst, values, result);
   }
-  if (auto *Select = dyn_cast<SelectInst>(&Inst))
+  if (auto *select = dyn_cast<SelectInst>(&inst))
   {
-    RuntimeValue Condition;
-    if (!evaluateOperand(Values, Select->getCondition(), Condition))
+    RuntimeValue condition;
+    if (!evaluateOperand(values, select->getCondition(), condition))
     {
       return false;
     }
-    if (!Condition.isBits() || Condition.d_bits.getBitWidth() != 1)
+    if (!condition.isBits() || condition.d_bits.getBitWidth() != 1)
     {
       return fail("a decision on uninitialised data");
     }
-    return evaluateOperand(Values, Condition.d_bits.isZero() ? Select->getFalseValue() : Select->getTrueValue(),
-                           Result);
+    return evaluateOperand(values, condition.d_bits.isZero() ? select->getFalseValue() : select->getTrueValue(),
+                           result);
   }
-  if (auto *Cast = dyn_cast<CastInst>(&Inst))
+  if (auto *cast = dyn_cast<CastInst>(&inst))
   {
-    RuntimeValue Operand;
-    return evaluateOperand(Values, Inst.getOperand(0), Operand) && evaluateCast(*Cast, Operand, Result);
+    RuntimeValue operand;
+    return evaluateOperand(values, inst.getOperand(0), operand) && evaluateCast(*cast, operand, result);
   }
-  if (isa<FreezeInst>(Inst))
+  if (isa<FreezeInst>(inst))
   {
-    if (!evaluateOperand(Values, Inst.getOperand(0), Result))
+    if (!evaluateOperand(values, inst.getOperand(0), result))
     {
       return false;
     }
-    return !Result.isPoison() || fail("uninitialised data");
+    return !result.isPoison() || fail("uninitialised data");
   }
-  if (!isa<CmpInst>(Inst) && !isa<BinaryOperator>(Inst))
+  if (!isa<CmpInst>(inst) && !isa<BinaryOperator>(inst))
   {
-    return fail(Twine("an unsupported operation (") + Inst.getOpcodeName() + ")");
+    return fail(Twine("an unsupported operation (") + inst.getOpcodeName() + ")");
   }
-  RuntimeValue Left, Right;
-  if (!evaluateOperand(Values, Inst.getOperand(0), Left) || !evaluateOperand(Values, Inst.getOperand(1), Right))
+  RuntimeValue left, right;
+  if (!evaluateOperand(values, inst.getOperand(0), left) || !evaluateOperand(values, inst.getOperand(1), right))
   {
     return false;
   }
-  if (auto *Compare = dyn_cast<ICmpInst>(&Inst))
+  if (auto *compare = dyn_cast<ICmpInst>(&inst))
   {
-    return evaluateComparison(*Compare, Left, Right, Result);
+    return evaluateComparison(*compare, left, right, result);
   }
-  if (auto *Binary = dyn_cast<BinaryOperator>(&Inst))
+  if (auto *binary = dyn_cast<BinaryOperator>(&inst))
   {
-    return evaluateBinary(*Binary, Left, Right, Result);
+    return evaluateBinary(*binary, left, right, result);
   }
-  auto &FloatCompare = cast<FCmpInst>(Inst);
-  Type *OperandType = Inst.getOperand(0)->getType();
-  if (!Left.isBits() || !Right.isBits() || FloatCompare.getFastMathFlags().any() || OperandType->isVectorTy())
+  auto &floatCompare = cast<FCmpInst>(inst);
+  Type *operandType = inst.getOperand(0)->getType();
+  if (!left.isBits() || !right.isBits() || floatCompare.getFastMathFlags().any() || operandType->isVectorTy())
   {
     return fail("unsupported floating point");
   }
-  const fltSemantics &Semantics = OperandType->getFltSemantics();
-  bool Holds =
-      FCmpInst::compare(APFloat(Semantics, Left.d_bits), APFloat(Semantics, Right.d_bits), FloatCompare.getPredicate());
-  Result = RuntimeValue::fromBits(APInt(1, Holds));
+  const fltSemantics &semantics = operandType->getFltSemantics();
+  bool holds =
+      FCmpInst::compare(APFloat(semantics, left.d_bits), APFloat(semantics, right.d_bits), floatCompare.getPredicate());
+  result = RuntimeValue::fromBits(APInt(1, holds));
   return true;
 }
 
-bool IrInterpreter::execute(Function *Function, const std::vector<RuntimeValue> &Arguments, RuntimeValue &Result)
+bool IrInterpreter::execute(Function *function, const std::vector<RuntimeValue> &arguments, RuntimeValue &result)
 {
-  const int MaxCallDepth = 200;
-  if (++d_callDepth > MaxCallDepth)
+  const int maxCallDepth = 200;
+  if (++d_callDepth > maxCallDepth)
   {
     return fail("very deep recursion");
   }
-  if (Arguments.size() != Function->arg_size())
+  if (arguments.size() != function->arg_size())
   {
     return fail("a call with a mismatched signature");
   }
-  ValueMap Values;
-  for (unsigned Index = 0; Index < Arguments.size(); Index++)
+  ValueMap values;
+  for (unsigned index = 0; index < arguments.size(); index++)
   {
-    Values[Function->getArg(Index)] = Arguments[Index];
+    values[function->getArg(index)] = arguments[index];
   }
-  std::vector<int> StackBlocks;
-  BasicBlock *Current = &Function->getEntryBlock(), *Previous = nullptr;
+  std::vector<int> stackBlocks;
+  BasicBlock *current = &function->getEntryBlock(), *previous = nullptr;
   while (true)
   {
-    BasicBlock *Next = nullptr;
-    std::vector<std::pair<PHINode *, RuntimeValue>> PhiValues; // all are read before any is written
-    for (PHINode &Phi : Current->phis())
+    BasicBlock *next = nullptr;
+    std::vector<std::pair<PHINode *, RuntimeValue>> phiValues; // all are read before any is written
+    for (PHINode &phi : current->phis())
     {
-      RuntimeValue Incoming;
-      if (!evaluateOperand(Values, Phi.getIncomingValueForBlock(Previous), Incoming))
+      RuntimeValue incoming;
+      if (!evaluateOperand(values, phi.getIncomingValueForBlock(previous), incoming))
       {
         return false;
       }
-      PhiValues.push_back({&Phi, Incoming});
+      phiValues.push_back({&phi, incoming});
     }
-    for (auto &[Phi, Incoming] : PhiValues)
+    for (auto &[phi, incoming] : phiValues)
     {
-      Values[Phi] = Incoming;
+      values[phi] = incoming;
     }
-    for (Instruction &Inst : *Current)
+    for (Instruction &inst : *current)
     {
-      if (isa<PHINode>(Inst))
+      if (isa<PHINode>(inst))
       {
         continue;
       }
@@ -1350,105 +1350,105 @@ bool IrInterpreter::execute(Function *Function, const std::vector<RuntimeValue> 
       {
         return fail("it takes too long to evaluate");
       }
-      RuntimeValue Computed;
-      if (auto *Return = dyn_cast<ReturnInst>(&Inst))
+      RuntimeValue computed;
+      if (auto *returnInst = dyn_cast<ReturnInst>(&inst))
       {
-        if (Return->getReturnValue() && !evaluateOperand(Values, Return->getReturnValue(), Result))
+        if (returnInst->getReturnValue() && !evaluateOperand(values, returnInst->getReturnValue(), result))
         {
           return false;
         }
-        for (int Index : StackBlocks)
+        for (int index : stackBlocks)
         {
-          d_memory[Index].d_isFreed = true;
+          d_memory[index].d_isFreed = true;
         }
         d_callDepth--;
         return true;
       }
-      if (auto *Branch = dyn_cast<BranchInst>(&Inst))
+      if (auto *branch = dyn_cast<BranchInst>(&inst))
       {
-        if (Branch->isConditional())
+        if (branch->isConditional())
         {
-          if (!evaluateOperand(Values, Branch->getCondition(), Computed))
+          if (!evaluateOperand(values, branch->getCondition(), computed))
           {
             return false;
           }
-          if (!Computed.isBits())
+          if (!computed.isBits())
           {
             return fail("a decision on uninitialised data");
           }
         }
-        Next = Branch->getSuccessor(Branch->isConditional() && Computed.d_bits.isZero());
+        next = branch->getSuccessor(branch->isConditional() && computed.d_bits.isZero());
       }
-      else if (auto *Switch = dyn_cast<SwitchInst>(&Inst))
+      else if (auto *switchInst = dyn_cast<SwitchInst>(&inst))
       {
-        if (!evaluateOperand(Values, Switch->getCondition(), Computed))
+        if (!evaluateOperand(values, switchInst->getCondition(), computed))
         {
           return false;
         }
-        if (!Computed.isBits())
+        if (!computed.isBits())
         {
           return fail("a decision on uninitialised data");
         }
-        auto *CaseValue = ConstantInt::get(d_module.getContext(), Computed.d_bits);
-        Next = Switch->findCaseValue(CaseValue)->getCaseSuccessor();
+        auto *caseValue = ConstantInt::get(d_module.getContext(), computed.d_bits);
+        next = switchInst->findCaseValue(caseValue)->getCaseSuccessor();
       }
-      else if (auto *Local = dyn_cast<AllocaInst>(&Inst))
+      else if (auto *local = dyn_cast<AllocaInst>(&inst))
       {
-        auto Size = Local->getAllocationSize(d_dataLayout);
-        if (!Size || Size->isScalable())
+        auto size = local->getAllocationSize(d_dataLayout);
+        if (!size || size->isScalable())
         {
           return fail("a variable-size local array");
         }
-        StackBlocks.push_back(addBlock(MemoryBlock::Kind::Stack, *Size));
-        Computed = RuntimeValue::fromAddress({StackBlocks.back(), 0});
+        stackBlocks.push_back(addBlock(MemoryBlock::Kind::Stack, *size));
+        computed = RuntimeValue::fromAddress({stackBlocks.back(), 0});
       }
-      else if (auto *Call = dyn_cast<CallBase>(&Inst))
+      else if (auto *callInst = dyn_cast<CallBase>(&inst))
       {
-        if (isa<DbgInfoIntrinsic>(Call))
+        if (isa<DbgInfoIntrinsic>(callInst))
         {
           continue;
         }
-        std::vector<RuntimeValue> CallArguments;
-        for (Value *Argument : Call->args())
+        std::vector<RuntimeValue> callArguments;
+        for (Value *argument : callInst->args())
         {
-          CallArguments.emplace_back();
-          if (Argument->getType()->isMetadataTy())
+          callArguments.emplace_back();
+          if (argument->getType()->isMetadataTy())
           {
             continue;
           }
-          if (!evaluateOperand(Values, Argument, CallArguments.back()))
+          if (!evaluateOperand(values, argument, callArguments.back()))
           {
             return false;
           }
         }
-        if (Call->isInlineAsm())
+        if (callInst->isInlineAsm())
         {
           return fail("inline assembly");
         }
-        if (!call(*Call, CallArguments, Computed))
+        if (!call(*callInst, callArguments, computed))
         {
           return false;
         }
-        if (auto *Invoke = dyn_cast<InvokeInst>(Call))
+        if (auto *invoke = dyn_cast<InvokeInst>(callInst))
         {
-          Next = Invoke->getNormalDest();
+          next = invoke->getNormalDest();
         }
       }
-      else if (!evaluateInstruction(Inst, Values, Computed))
+      else if (!evaluateInstruction(inst, values, computed))
       {
         return false;
       }
-      if (!Inst.getType()->isVoidTy())
+      if (!inst.getType()->isVoidTy())
       {
-        Values[&Inst] = Computed;
+        values[&inst] = computed;
       }
     }
-    if (!Next)
+    if (!next)
     {
       return fail("an exception or unreachable code");
     }
-    Previous = Current;
-    Current = Next;
+    previous = current;
+    current = next;
   }
 }
 

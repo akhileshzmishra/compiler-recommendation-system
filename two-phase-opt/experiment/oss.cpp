@@ -9,14 +9,14 @@
 #include <two-phase-opt/tools/clang.h>
 #include <two-phase-opt/tools/prompts.h>
 
-static fs::path BinDir;
+static fs::path binDir;
 
 struct Library {
-  std::string Name;
-  Args Includes, Flags;
+  std::string d_name;
+  Args d_includes, d_flags;
 };
 
-static const std::vector<Library> Libraries = {{"box2d", {"include", "src"}, {}},
+static const std::vector<Library> libraries = {{"box2d", {"include", "src"}, {}},
                                                {"double-conversion", {"."}, {}},
                                                {"leveldb", {".", "include"}, {"-DLEVELDB_PLATFORM_POSIX=1"}},
                                                {"libjsoncpp", {"include"}, {}},
@@ -27,41 +27,41 @@ static const std::vector<Library> Libraries = {{"box2d", {"include", "src"}, {}}
                                                {"woff2", {"include", "src"}, {}}};
 
 struct Outcome {
-  std::map<std::string, std::string> Applied, Rejected;
+  std::map<std::string, std::string> d_applied, d_rejected;
 }; // symbol -> reason
 
-static Outcome readReport(const std::string &Log)
+static Outcome readReport(const std::string &log)
 {
-  Outcome O;
-  std::istringstream In(Log);
-  static const std::regex Line("apply: (applied|rejected) ([^:]+): (.*)"), Stale("recommend: ([^:]+): (ignored.*)");
-  std::smatch M;
-  for (std::string L; std::getline(In, L);)
+  Outcome o;
+  std::istringstream in(log);
+  static const std::regex line("apply: (applied|rejected) ([^:]+): (.*)"), stale("recommend: ([^:]+): (ignored.*)");
+  std::smatch m;
+  for (std::string l; std::getline(in, l);)
   {
-    if (std::regex_match(L, M, Line))
+    if (std::regex_match(l, m, line))
     {
-      (M[1] == "applied" ? O.Applied : O.Rejected)[M[2]] = M[3];
+      (m[1] == "applied" ? o.d_applied : o.d_rejected)[m[2]] = m[3];
     }
-    else if (std::regex_match(L, M, Stale))
+    else if (std::regex_match(l, m, stale))
     {
-      O.Rejected[M[1]] = M[2];
+      o.d_rejected[m[1]] = m[2];
     }
   }
-  return O;
+  return o;
 }
 
-static Args compile(const json &File, const Args &More)
+static Args compile(const json &file, const Args &more)
 {
-  return withPlugin(BinDir, File["flags"].get<Args>() + More + Args{File["path"].get<std::string>()});
+  return withPlugin(binDir, file["flags"].get<Args>() + more + Args{file["path"].get<std::string>()});
 }
 
-static bool skipped(const std::string &Path)
+static bool skipped(const std::string &path)
 {
-  std::string P = Path;
-  std::transform(P.begin(), P.end(), P.begin(), [](unsigned char C) { return tolower(C); });
-  for (const char *W : {"test", "fuzz", "example", "bench", "/extern/"})
+  std::string p = path;
+  std::transform(p.begin(), p.end(), p.begin(), [](unsigned char c) { return tolower(c); });
+  for (const char *w : {"test", "fuzz", "example", "bench", "/extern/"})
   {
-    if (P.find(W) != std::string::npos)
+    if (p.find(w) != std::string::npos)
     {
       return true;
     }
@@ -70,318 +70,320 @@ static bool skipped(const std::string &Path)
 }
 
 // Every file that compiles alone, ranked by functions defined in it: the first of each library, then the largest left.
-static json pick(const fs::path &Sources, const fs::path &Work)
+static json pick(const fs::path &sources, const fs::path &work)
 {
-  std::vector<json> All;
-  for (const Library &L : Libraries)
+  std::vector<json> all;
+  for (const Library &l : libraries)
   {
-    Args Flags{"-std=c++23", "-O2", "-w"};
-    for (auto &I : L.Includes)
+    Args flags{"-std=c++23", "-O2", "-w"};
+    for (auto &i : l.d_includes)
     {
-      Flags.push_back("-I" + (Sources / L.Name / I).string());
+      flags.push_back("-I" + (sources / l.d_name / i).string());
     }
-    if (fs::path Generated = Work / "generated" / L.Name; fs::exists(Generated))
+    if (fs::path generated = work / "generated" / l.d_name; fs::exists(generated))
     {
-      Flags.push_back("-I" + Generated.string());
+      flags.push_back("-I" + generated.string());
     }
-    std::vector<std::string> Paths;
-    for (auto &E : fs::recursive_directory_iterator(Sources / L.Name))
+    std::vector<std::string> paths;
+    for (auto &e : fs::recursive_directory_iterator(sources / l.d_name))
     {
-      if (std::string X = E.path().extension();
-          E.is_regular_file() && (X == ".cc" || X == ".cpp") && !skipped(fs::relative(E.path(), Sources)))
+      if (std::string x = e.path().extension();
+          e.is_regular_file() && (x == ".cc" || x == ".cpp") && !skipped(fs::relative(e.path(), sources)))
       {
-        Paths.push_back(E.path());
+        paths.push_back(e.path());
       }
     }
-    std::sort(Paths.begin(), Paths.end());
-    for (auto &P : Paths)
+    std::sort(paths.begin(), paths.end());
+    for (auto &p : paths)
     {
-      All.push_back(
-          {{"library", L.Name}, {"name", fs::relative(P, Sources).string()}, {"path", P}, {"flags", Flags + L.Flags}});
+      all.push_back({{"library", l.d_name},
+                     {"name", fs::relative(p, sources).string()},
+                     {"path", p},
+                     {"flags", flags + l.d_flags}});
     }
   }
-  auto Counts = parallel(All.size(), [&](size_t I) {
-    TempDir T;
-    if (run(compile(All[I], {"-fsyntax-only"}),
-            {.Extra = {{"AIREC_REQUESTS", (T / "r").string()}}, .TimeoutSeconds = 60})
-            .Code)
+  auto counts = parallel(all.size(), [&](size_t i) {
+    TempDir t;
+    if (run(compile(all[i], {"-fsyntax-only"}),
+            {.d_extra = {{"AIREC_REQUESTS", (t / "r").string()}}, .d_timeoutSeconds = 60})
+            .d_code)
     {
       return -1;
     }
-    int N = 0;
-    for (auto &R : readJsonLines(T / "r"))
+    int n = 0;
+    for (auto &r : readJsonLines(t / "r"))
     {
-      N += R["is"] == "function";
+      n += r["is"] == "function";
     }
-    return N;
+    return n;
   });
-  std::vector<size_t> Order;
-  for (size_t I = 0; I < All.size(); I++)
+  std::vector<size_t> order;
+  for (size_t i = 0; i < all.size(); i++)
   {
-    if (Counts[I] >= 0)
+    if (counts[i] >= 0)
     {
-      Order.push_back(I);
+      order.push_back(i);
     }
   }
-  std::stable_sort(Order.begin(), Order.end(), [&](size_t A, size_t B) { return Counts[A] > Counts[B]; });
-  json Picked = json::array();
-  std::set<std::string> Seen;
-  std::vector<size_t> Rest;
-  for (size_t I : Order)
+  std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return counts[a] > counts[b]; });
+  json picked = json::array();
+  std::set<std::string> seen;
+  std::vector<size_t> rest;
+  for (size_t i : order)
   {
-    (Seen.insert(All[I]["library"]).second ? (void)Picked.push_back(All[I]) : Rest.push_back(I));
+    (seen.insert(all[i]["library"]).second ? (void)picked.push_back(all[i]) : rest.push_back(i));
   }
-  for (size_t I = 0; I < Rest.size() && Picked.size() < 10; I++)
+  for (size_t i = 0; i < rest.size() && picked.size() < 10; i++)
   {
-    Picked.push_back(All[Rest[I]]);
+    picked.push_back(all[rest[i]]);
   }
-  return Picked;
+  return picked;
 }
 
 // What can be suggested without a model: a table for every function of one byte,
 // and the most common constant argument seen at calls in the same file.
-static json simpleRules(const std::vector<json> &Facts)
+static json simpleRules(const std::vector<json> &facts)
 {
-  static const std::map<std::string, std::pair<int, int>> Bytes = {
+  static const std::map<std::string, std::pair<int, int>> bytes = {
       {"uint8_t", {0, 255}}, {"unsigned char", {0, 255}}, {"uint8", {0, 255}},          {"_Bool", {0, 1}},
       {"bool", {0, 1}},      {"char", {-128, 127}},       {"signed char", {-128, 127}}, {"int8_t", {-128, 127}}};
-  json Rules = json::array();
-  for (const json &F : Facts)
+  json rules = json::array();
+  for (const json &f : facts)
   {
-    if (F["is"] != "function")
+    if (f["is"] != "function")
     {
       continue;
     }
-    std::string Type = F["type"];
-    std::string Parameter = std::regex_replace(Type.substr(Type.find('(') + 1, Type.rfind(')') - Type.find('(') - 1),
+    std::string type = f["type"];
+    std::string parameter = std::regex_replace(type.substr(type.find('(') + 1, type.rfind(')') - type.find('(') - 1),
                                                std::regex("\\bconst\\b| "), "");
-    if (Parameter == "unsignedchar" || Parameter == "signedchar")
+    if (parameter == "unsignedchar" || parameter == "signedchar")
     {
-      Parameter.insert(Parameter.find("char"), " ");
+      parameter.insert(parameter.find("char"), " ");
     }
-    json Rule{{"symbol", F["symbol"]}, {"source_hash", F["source_hash"]}};
-    if (auto B = Bytes.find(Parameter); B != Bytes.end())
+    json rule{{"symbol", f["symbol"]}, {"source_hash", f["source_hash"]}};
+    if (auto b = bytes.find(parameter); b != bytes.end())
     {
-      Rule.update({{"kind", "table"}, {"lo", B->second.first}, {"hi", B->second.second}});
-      Rules.push_back(Rule);
+      rule.update({{"kind", "table"}, {"lo", b->second.first}, {"hi", b->second.second}});
+      rules.push_back(rule);
       continue;
     }
-    int Most = 0;
-    if (F.contains("constant_arguments"))
+    int most = 0;
+    if (f.contains("constant_arguments"))
     {
-      for (auto &[Index, Values] : F["constant_arguments"].items())
+      for (auto &[index, values] : f["constant_arguments"].items())
       {
-        for (auto &[Value, Times] : Values.items())
+        for (auto &[value, times] : values.items())
         {
-          if (Times.get<int>() > Most)
+          if (times.get<int>() > most)
           {
-            Most = Times;
-            Rule.update({{"kind", "specialize"}, {"param", std::stoi(Index)}, {"value", std::stoll(Value)}});
+            most = times;
+            rule.update({{"kind", "specialize"}, {"param", std::stoi(index)}, {"value", std::stoll(value)}});
           }
         }
       }
     }
-    if (Most)
+    if (most)
     {
-      Rules.push_back(Rule);
+      rules.push_back(rule);
     }
   }
-  return Rules;
+  return rules;
 }
 
 // The IR of the functions that a rewrite could be proven for: whole numbers in and out, no memory, no calls.
-static json rewritable(const json &File, const std::vector<json> &Facts)
+static json rewritable(const json &file, const std::vector<json> &facts)
 {
-  TempDir T;
-  json Recs = json::array();
-  for (const json &F : Facts)
+  TempDir t;
+  json recs = json::array();
+  for (const json &f : facts)
   {
-    if (F["is"] == "function")
+    if (f["is"] == "function")
     {
-      Recs.push_back({{"symbol", F["symbol"]}, {"source_hash", F["source_hash"]}, {"kind", "rewrite"}});
+      recs.push_back({{"symbol", f["symbol"]}, {"source_hash", f["source_hash"]}, {"kind", "rewrite"}});
     }
   }
-  writeFile(T / "recs.json", Recs.dump());
-  fs::create_directory(T / "ir");
-  Result R =
-      run(compile(File, {"-c", "-o", "/dev/null"}),
-          {.Extra = {{"AIREC_RECS", (T / "recs.json").string()}, {"AIREC_REWRITE_REQUESTS", (T / "ir").string()}}});
-  airec::throwRunTimeErrorIf(R.Code != 0, R.Err);
-  static const std::regex Memory("\\b(load|store|alloca|invoke|ptr|float|double)\\b"), Call("call (?!.*@llvm\\.)");
-  json Out = json::object();
-  std::map<std::string, std::string> Sorted;
-  for (auto &E : fs::directory_iterator(T / "ir"))
+  writeFile(t / "recs.json", recs.dump());
+  fs::create_directory(t / "ir");
+  Result r =
+      run(compile(file, {"-c", "-o", "/dev/null"}),
+          {.d_extra = {{"AIREC_RECS", (t / "recs.json").string()}, {"AIREC_REWRITE_REQUESTS", (t / "ir").string()}}});
+  airec::throwRunTimeErrorIf(r.d_code != 0, r.d_err);
+  static const std::regex memory("\\b(load|store|alloca|invoke|ptr|float|double)\\b"), call("call (?!.*@llvm\\.)");
+  json out = json::object();
+  std::map<std::string, std::string> sorted;
+  for (auto &e : fs::directory_iterator(t / "ir"))
   {
-    std::string Text = readFile(E.path()), Symbol = E.path().filename();
-    Symbol.resize(Symbol.size() - strlen(".req.ll"));
-    Text.erase(0, Text.find('\n') + 1); // the idea line, empty here
-    size_t At = Text.find("define ");
-    std::string Body = Text.substr(At), Head = Body.substr(0, Body.find('\n'));
-    if (std::regex_search(Head, Memory) || Head.find(" void @") != std::string::npos ||
-        Head.find("()") != std::string::npos)
+    std::string text = readFile(e.path()), symbol = e.path().filename();
+    symbol.resize(symbol.size() - strlen(".req.ll"));
+    text.erase(0, text.find('\n') + 1); // the idea line, empty here
+    size_t at = text.find("define ");
+    std::string body = text.substr(at), head = body.substr(0, body.find('\n'));
+    if (std::regex_search(head, memory) || head.find(" void @") != std::string::npos ||
+        head.find("()") != std::string::npos)
     {
       continue;
     }
-    bool Bad = false;
-    std::istringstream In(Body);
-    for (std::string L; !Bad && std::getline(In, L);)
+    bool bad = false;
+    std::istringstream in(body);
+    for (std::string l; !bad && std::getline(in, l);)
     {
-      Bad = std::regex_search(L, Memory) || std::regex_search(L, Call);
+      bad = std::regex_search(l, memory) || std::regex_search(l, call);
     }
-    if (!Bad)
+    if (!bad)
     {
-      Sorted[Symbol] = Text;
+      sorted[symbol] = text;
     }
   }
-  for (auto &[S, X] : Sorted)
+  for (auto &[s, x] : sorted)
   {
-    Out[S] = X;
+    out[s] = x;
   }
-  return Out;
+  return out;
 }
 
-static fs::path folder(const fs::path &Work, size_t I) { return Work / std::format("file{:02}", I); }
+static fs::path folder(const fs::path &work, size_t i) { return work / std::format("file{:02}", i); }
 
-static int prepare(const fs::path &Sources, const fs::path &Work)
+static int prepare(const fs::path &sources, const fs::path &work)
 {
-  fs::create_directories(Work);
-  json Files = pick(Sources, Work);
-  writeFile(Work / "files.json", Files.dump(1) + "\n");
+  fs::create_directories(work);
+  json files = pick(sources, work);
+  writeFile(work / "files.json", files.dump(1) + "\n");
 
   struct Prepared {
-    json Question;
-    Outcome Rules;
-    size_t Tried = 0;
+    json d_question;
+    Outcome d_rules;
+    size_t d_tried = 0;
   };
 
-  auto Done = parallel(Files.size(), [&](size_t I) {
-    const json &F = Files[I];
-    fs::path D = folder(Work, I);
-    fs::create_directories(D);
-    Result Described =
-        run(compile(F, {"-fsyntax-only"}), {.Extra = {{"AIREC_REQUESTS", (D / "facts.jsonl").string()}}});
-    airec::throwRunTimeErrorIf(Described.Code != 0, Described.Err);
-    auto Facts = readJsonLines(D / "facts.jsonl");
-    Prepared P;
-    P.Question = {{"name", F["name"]}, {"facts", readFile(D / "facts.jsonl")}, {"ir", rewritable(F, Facts)}};
-    json Rules = simpleRules(Facts);
-    P.Tried = Rules.size();
-    writeFile(D / "rules.json", Rules.dump(1) + "\n");
-    Result R =
-        run(compile(F, {"-c", "-o", (D / "rules.o").string()}),
-            {.Extra = {{"AIREC_REPORT", "1"}, {"AIREC_TRY_ALL", "1"}, {"AIREC_RECS", (D / "rules.json").string()}}});
-    airec::throwRunTimeErrorIf(R.Code != 0, R.Err);
-    writeFile(D / "rules.log", R.Err);
-    P.Rules = readReport(R.Err);
-    return P;
+  auto done = parallel(files.size(), [&](size_t i) {
+    const json &f = files[i];
+    fs::path d = folder(work, i);
+    fs::create_directories(d);
+    Result described =
+        run(compile(f, {"-fsyntax-only"}), {.d_extra = {{"AIREC_REQUESTS", (d / "facts.jsonl").string()}}});
+    airec::throwRunTimeErrorIf(described.d_code != 0, described.d_err);
+    auto facts = readJsonLines(d / "facts.jsonl");
+    Prepared p;
+    p.d_question = {{"name", f["name"]}, {"facts", readFile(d / "facts.jsonl")}, {"ir", rewritable(f, facts)}};
+    json rules = simpleRules(facts);
+    p.d_tried = rules.size();
+    writeFile(d / "rules.json", rules.dump(1) + "\n");
+    Result r =
+        run(compile(f, {"-c", "-o", (d / "rules.o").string()}),
+            {.d_extra = {{"AIREC_REPORT", "1"}, {"AIREC_TRY_ALL", "1"}, {"AIREC_RECS", (d / "rules.json").string()}}});
+    airec::throwRunTimeErrorIf(r.d_code != 0, r.d_err);
+    writeFile(d / "rules.log", r.d_err);
+    p.d_rules = readReport(r.d_err);
+    return p;
   });
-  json Questions{{"files", json::array()}};
-  size_t Total = 0;
-  for (size_t I = 0; I < Files.size(); I++)
+  json questions{{"files", json::array()}};
+  size_t total = 0;
+  for (size_t i = 0; i < files.size(); i++)
   {
-    const Prepared &P = Done[I];
-    Questions["files"].push_back(P.Question);
-    Total += P.Rules.Applied.size();
+    const Prepared &p = done[i];
+    questions["files"].push_back(p.d_question);
+    total += p.d_rules.d_applied.size();
     printf("%-48s %4zu KB of facts, %2zu rewritable, %2zu rules tried, %2zu accepted\n",
-           Files[I]["name"].get<std::string>().c_str(),
-           P.Question["facts"].get_ref<const std::string &>().size() / 1024, P.Question["ir"].size(), P.Tried,
-           P.Rules.Applied.size());
-    for (auto &[S, Why] : P.Rules.Applied)
+           files[i]["name"].get<std::string>().c_str(),
+           p.d_question["facts"].get_ref<const std::string &>().size() / 1024, p.d_question["ir"].size(), p.d_tried,
+           p.d_rules.d_applied.size());
+    for (auto &[s, why] : p.d_rules.d_applied)
     {
-      printf("    %s: %s\n", S.c_str(), Why.c_str());
+      printf("    %s: %s\n", s.c_str(), why.c_str());
     }
   }
-  writeFile(Work / "questions.json", Questions.dump() + "\n");
-  printf("%zu changes accepted without a model\n", Total);
+  writeFile(work / "questions.json", questions.dump() + "\n");
+  printf("%zu changes accepted without a model\n", total);
   return 0;
 }
 
-static int evaluate(const fs::path &Work, const fs::path &AnswerFile)
+static int evaluate(const fs::path &work, const fs::path &answerFile)
 {
-  const json Files = json::parse(readFile(Work / "files.json")), Answers = json::parse(readFile(AnswerFile));
+  const json files = json::parse(readFile(work / "files.json")), answers = json::parse(readFile(answerFile));
 
   struct Checked {
-    Outcome Model;
-    std::string Problem;
-    size_t Recommended = 0;
+    Outcome d_model;
+    std::string d_problem;
+    size_t d_recommended = 0;
   };
 
-  auto Done = parallel(Files.size(), [&](size_t I) {
-    Checked C;
-    std::string Name = Files[I]["name"];
-    if (!Answers.contains("recommend/" + Name))
+  auto done = parallel(files.size(), [&](size_t i) {
+    Checked c;
+    std::string name = files[i]["name"];
+    if (!answers.contains("recommend/" + name))
     {
-      return C.Problem = "no answer", C;
+      return c.d_problem = "no answer", c;
     }
-    json Recs = json::parse(stripFence(Answers["recommend/" + Name]["text"]), nullptr, false);
-    if (!Recs.is_array())
+    json recs = json::parse(stripFence(answers["recommend/" + name]["text"]), nullptr, false);
+    if (!recs.is_array())
     {
-      return C.Problem = "the answer is not a JSON array", C;
+      return c.d_problem = "the answer is not a JSON array", c;
     }
-    C.Recommended = Recs.size();
-    fs::path D = folder(Work, I) / "model";
-    fs::create_directories(D);
-    writeFile(D / "recs.json", Recs.dump(1) + "\n");
-    std::string Prefix = "rewrite/" + Name + "/";
-    for (auto &[K, A] : Answers.items())
+    c.d_recommended = recs.size();
+    fs::path d = folder(work, i) / "model";
+    fs::create_directories(d);
+    writeFile(d / "recs.json", recs.dump(1) + "\n");
+    std::string prefix = "rewrite/" + name + "/";
+    for (auto &[k, a] : answers.items())
     {
-      if (K.starts_with(Prefix) && K.find('/', Prefix.size()) == std::string::npos)
+      if (k.starts_with(prefix) && k.find('/', prefix.size()) == std::string::npos)
       {
-        writeFile(D / (K.substr(Prefix.size()) + ".ll"), stripFence(A["text"]));
+        writeFile(d / (k.substr(prefix.size()) + ".ll"), stripFence(a["text"]));
       }
     }
-    Result R = run(compile(Files[I], {"-c", "-o", (D / "model.o").string()}),
-                   {.Extra = {{"AIREC_REPORT", "1"},
-                              {"AIREC_RECS", (D / "recs.json").string()},
-                              {"AIREC_REWRITE_DIR", D.string()}}});
-    writeFile(D / "model.log", R.Err);
-    if (R.Code)
+    Result r = run(compile(files[i], {"-c", "-o", (d / "model.o").string()}),
+                   {.d_extra = {{"AIREC_REPORT", "1"},
+                                {"AIREC_RECS", (d / "recs.json").string()},
+                                {"AIREC_REWRITE_DIR", d.string()}}});
+    writeFile(d / "model.log", r.d_err);
+    if (r.d_code)
     {
-      C.Problem = "THE COMPILER FAILED, see " + (D / "model.log").string();
+      c.d_problem = "THE COMPILER FAILED, see " + (d / "model.log").string();
     }
-    C.Model = readReport(R.Err);
-    return C;
+    c.d_model = readReport(r.d_err);
+    return c;
   });
-  size_t Beyond = 0;
-  for (size_t I = 0; I < Files.size(); I++)
+  size_t beyond = 0;
+  for (size_t i = 0; i < files.size(); i++)
   {
-    Outcome Rules = readReport(readFile(folder(Work, I) / "rules.log"));
-    const Checked &C = Done[I];
-    printf("%s: %zu recommended, %zu accepted, %zu rejected%s%s\n", Files[I]["name"].get<std::string>().c_str(),
-           C.Recommended, C.Model.Applied.size(), C.Model.Rejected.size(), C.Problem.empty() ? "" : ", ",
-           C.Problem.c_str());
-    for (auto &[S, Why] : C.Model.Applied)
+    Outcome rules = readReport(readFile(folder(work, i) / "rules.log"));
+    const Checked &c = done[i];
+    printf("%s: %zu recommended, %zu accepted, %zu rejected%s%s\n", files[i]["name"].get<std::string>().c_str(),
+           c.d_recommended, c.d_model.d_applied.size(), c.d_model.d_rejected.size(), c.d_problem.empty() ? "" : ", ",
+           c.d_problem.c_str());
+    for (auto &[s, why] : c.d_model.d_applied)
     {
-      bool New = !Rules.Applied.contains(S);
-      Beyond += New;
-      printf("    %s %s: %s\n", New ? "NEW " : "same", S.c_str(), Why.c_str());
+      bool isNew = !rules.d_applied.contains(s);
+      beyond += isNew;
+      printf("    %s %s: %s\n", isNew ? "NEW " : "same", s.c_str(), why.c_str());
     }
-    for (auto &[S, Why] : C.Model.Rejected)
+    for (auto &[s, why] : c.d_model.d_rejected)
     {
-      printf("    no   %s: %s\n", S.c_str(), Why.c_str());
+      printf("    no   %s: %s\n", s.c_str(), why.c_str());
     }
   }
-  printf("%zu accepted changes that the simple rules did not find\n", Beyond);
+  printf("%zu accepted changes that the simple rules did not find\n", beyond);
   return 0;
 }
 
-static int runExperiment(int Argc, char **Argv)
+static int runExperiment(int argc, char **argv)
 {
-  BinDir = selfDir(Argv[0]);
-  std::string Step = Argc == 4 ? Argv[1] : "";
-  if (Step == "prepare")
+  binDir = selfDir(argv[0]);
+  std::string step = argc == 4 ? argv[1] : "";
+  if (step == "prepare")
   {
-    return prepare(fs::absolute(Argv[2]), fs::absolute(Argv[3]));
+    return prepare(fs::absolute(argv[2]), fs::absolute(argv[3]));
   }
-  if (Step == "evaluate")
+  if (step == "evaluate")
   {
-    return evaluate(fs::absolute(Argv[2]), Argv[3]);
+    return evaluate(fs::absolute(argv[2]), argv[3]);
   }
   fprintf(stderr, "oss prepare SOURCES WORK\noss evaluate WORK ANSWERS\n");
   return 1;
 }
 
-int main(int Argc, char **Argv)
+int main(int argc, char **argv)
 {
-  return airec::safeMain("oss", [&] { return runExperiment(Argc, Argv); });
+  return airec::safeMain("oss", [&] { return runExperiment(argc, argv); });
 }

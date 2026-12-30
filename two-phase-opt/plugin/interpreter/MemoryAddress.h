@@ -11,14 +11,14 @@ struct MemoryAddress {
 
   bool isNull() const { return d_block == 0; }
 
-  MemoryAddress advancedBy(int64_t Distance) const { return {d_block, d_offset + Distance}; }
+  MemoryAddress advancedBy(int64_t distance) const { return {d_block, d_offset + distance}; }
 
-  bool operator<(const MemoryAddress &Other) const
+  bool operator<(const MemoryAddress &other) const
   {
-    return std::tie(d_block, d_offset) < std::tie(Other.d_block, Other.d_offset);
+    return std::tie(d_block, d_offset) < std::tie(other.d_block, other.d_offset);
   }
 
-  bool operator==(const MemoryAddress &Other) const { return d_block == Other.d_block && d_offset == Other.d_offset; }
+  bool operator==(const MemoryAddress &other) const { return d_block == other.d_block && d_offset == other.d_offset; }
 };
 
 } // namespace airec

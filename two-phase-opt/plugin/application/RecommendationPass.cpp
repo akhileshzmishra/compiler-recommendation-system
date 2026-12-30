@@ -11,145 +11,145 @@ using namespace llvm;
 
 namespace airec {
 
-std::vector<RecommendationPass::Recommendation> RecommendationPass::takeRecommendations(Module &Module)
+std::vector<RecommendationPass::Recommendation> RecommendationPass::takeRecommendations(Module &module)
 {
-  const char *const AnnotationsName = "llvm.global.annotations";
-  std::vector<Recommendation> Recommendations;
-  std::vector<Constant *> OtherAnnotations;
-  auto *Annotations = Module.getGlobalVariable(AnnotationsName);
-  if (!Annotations || !Annotations->hasInitializer())
+  const char *const annotationsName = "llvm.global.annotations";
+  std::vector<Recommendation> recommendations;
+  std::vector<Constant *> otherAnnotations;
+  auto *annotations = module.getGlobalVariable(annotationsName);
+  if (!annotations || !annotations->hasInitializer())
   {
-    return Recommendations;
+    return recommendations;
   }
-  for (Use &Entry : cast<ConstantArray>(Annotations->getInitializer())->operands())
+  for (Use &entry : cast<ConstantArray>(annotations->getInitializer())->operands())
   {
-    auto *Annotation = cast<ConstantStruct>(Entry.get());
-    auto *Target = dyn_cast<GlobalValue>(Annotation->getOperand(0)->stripPointerCasts());
-    auto *TextGlobal = dyn_cast<GlobalVariable>(Annotation->getOperand(1)->stripPointerCasts());
-    StringRef Text;
-    if (TextGlobal && TextGlobal->hasInitializer())
+    auto *annotation = cast<ConstantStruct>(entry.get());
+    auto *target = dyn_cast<GlobalValue>(annotation->getOperand(0)->stripPointerCasts());
+    auto *textGlobal = dyn_cast<GlobalVariable>(annotation->getOperand(1)->stripPointerCasts());
+    StringRef text;
+    if (textGlobal && textGlobal->hasInitializer())
     {
-      if (auto *Data = dyn_cast<ConstantDataSequential>(TextGlobal->getInitializer()); Data && Data->isCString())
+      if (auto *data = dyn_cast<ConstantDataSequential>(textGlobal->getInitializer()); data && data->isCString())
       {
-        Text = Data->getAsCString();
+        text = data->getAsCString();
       }
     }
-    if (!Target || !Text.consume_front(PluginUtil::AnnotationPrefix))
+    if (!target || !text.consume_front(PluginUtil::d_annotationPrefix))
     {
-      OtherAnnotations.push_back(Annotation);
+      otherAnnotations.push_back(annotation);
       continue;
     }
-    auto Parsed = json::parse(Text);
-    if (!Parsed)
+    auto parsed = json::parse(text);
+    if (!parsed)
     {
-      consumeError(Parsed.takeError());
+      consumeError(parsed.takeError());
       continue;
     }
-    if (auto *Details = Parsed->getAsObject())
+    if (auto *details = parsed->getAsObject())
     {
-      Recommendations.push_back({Target, *Details});
+      recommendations.push_back({target, *details});
     }
   }
-  if (Recommendations.empty())
+  if (recommendations.empty())
   {
-    return Recommendations;
+    return recommendations;
   }
-  Annotations->eraseFromParent();
-  if (!OtherAnnotations.empty())
+  annotations->eraseFromParent();
+  if (!otherAnnotations.empty())
   {
-    auto *ArrayType = ArrayType::get(OtherAnnotations[0]->getType(), OtherAnnotations.size());
-    auto *Remaining = new GlobalVariable(Module, ArrayType, false, GlobalValue::AppendingLinkage,
-                                         ConstantArray::get(ArrayType, OtherAnnotations), AnnotationsName);
-    Remaining->setSection("llvm.metadata");
+    auto *arrayType = ArrayType::get(otherAnnotations[0]->getType(), otherAnnotations.size());
+    auto *remaining = new GlobalVariable(module, arrayType, false, GlobalValue::AppendingLinkage,
+                                         ConstantArray::get(arrayType, otherAnnotations), annotationsName);
+    remaining->setSection("llvm.metadata");
   }
-  return Recommendations;
+  return recommendations;
 }
 
-std::optional<std::string> RecommendationPass::planFreeze(GlobalVariable *Object)
+std::optional<std::string> RecommendationPass::planFreeze(GlobalVariable *object)
 {
-  if (!Object->hasLocalLinkage())
+  if (!object->hasLocalLinkage())
   {
     return "other files can see it";
   }
-  if (Object->isThreadLocal())
+  if (object->isThreadLocal())
   {
     return "each thread has its own copy";
   }
-  if (Object->isConstant())
+  if (object->isConstant())
   {
     return "it is already constant data";
   }
-  Function *Initializer = ObjectFreezer::findInitializer(Object);
-  if (!Initializer)
+  Function *initializer = ObjectFreezer::findInitializer(object);
+  if (!initializer)
   {
     return "it has no start-up code of its own";
   }
-  Initializer->addFnAttr(Attribute::NoInline); // keep it in one piece until the check
-  appendToCompilerUsed(*Object->getParent(), {Object});
-  d_state->d_pendingFreezes.push_back({Object, Initializer});
+  initializer->addFnAttr(Attribute::NoInline); // keep it in one piece until the check
+  appendToCompilerUsed(*object->getParent(), {object});
+  d_state->d_pendingFreezes.push_back({object, initializer});
   return std::nullopt;
 }
 
-PreservedAnalyses RecommendationPass::run(Module &Module, ModuleAnalysisManager &Analyses)
+PreservedAnalyses RecommendationPass::run(Module &module, ModuleAnalysisManager &analyses)
 {
-  std::vector<Recommendation> Recommendations = takeRecommendations(Module);
+  std::vector<Recommendation> recommendations = takeRecommendations(module);
   if (PluginUtil::getEnvironment("AIREC_TRY_ALL"))
   {
-    for (GlobalVariable &Global : Module.globals())
+    for (GlobalVariable &global : module.globals())
     {
-      if (Global.hasLocalLinkage() && !Global.isConstant() && ObjectFreezer::findInitializer(&Global))
+      if (global.hasLocalLinkage() && !global.isConstant() && ObjectFreezer::findInitializer(&global))
       {
-        Recommendations.push_back({&Global, json::Object{{"kind", "freeze"}}});
+        recommendations.push_back({&global, json::Object{{"kind", "freeze"}}});
       }
     }
   }
-  if (Recommendations.empty())
+  if (recommendations.empty())
   {
     return PreservedAnalyses::all();
   }
-  auto &FunctionAnalyses = Analyses.getResult<FunctionAnalysisManagerModuleProxy>(Module).getManager();
-  std::set<GlobalValue *> Seen;
-  for (const Recommendation &Current : Recommendations)
+  auto &functionAnalyses = analyses.getResult<FunctionAnalysisManagerModuleProxy>(module).getManager();
+  std::set<GlobalValue *> seen;
+  for (const Recommendation &current : recommendations)
   {
-    const std::string Symbol = Current.d_target->getName().str();
-    const std::string Kind = Current.d_details.getString("kind").value_or("").str();
-    auto *TargetFunction = dyn_cast<Function>(Current.d_target);
-    auto *TargetObject = dyn_cast<GlobalVariable>(Current.d_target);
-    ApplyResult Result = ApplyResult::rejected("this kind of recommendation is not known here");
-    if (!Seen.insert(Current.d_target).second)
+    const std::string symbol = current.d_target->getName().str();
+    const std::string kind = current.d_details.getString("kind").value_or("").str();
+    auto *targetFunction = dyn_cast<Function>(current.d_target);
+    auto *targetObject = dyn_cast<GlobalVariable>(current.d_target);
+    ApplyResult result = ApplyResult::rejected("this kind of recommendation is not known here");
+    if (!seen.insert(current.d_target).second)
     {
-      Result = ApplyResult::rejected("only one recommendation per symbol is supported");
+      result = ApplyResult::rejected("only one recommendation per symbol is supported");
     }
-    else if (TargetFunction && TargetFunction->isInterposable())
+    else if (targetFunction && targetFunction->isInterposable())
     {
-      Result = ApplyResult::rejected("another file may replace this function");
+      result = ApplyResult::rejected("another file may replace this function");
     }
-    else if (TargetFunction)
+    else if (targetFunction)
     {
-      FunctionOptimizer Optimizer(TargetFunction, d_state->d_passBuilder, FunctionAnalyses);
-      if (Kind == "table")
+      FunctionOptimizer optimizer(targetFunction, d_state->d_passBuilder, functionAnalyses);
+      if (kind == "table")
       {
-        Result = Optimizer.applyTable(Current.d_details);
+        result = optimizer.applyTable(current.d_details);
       }
-      else if (Kind == "rewrite")
+      else if (kind == "rewrite")
       {
-        Result = Optimizer.applyRewrite(Current.d_details);
+        result = optimizer.applyRewrite(current.d_details);
       }
-      else if (Kind == "specialize")
+      else if (kind == "specialize")
       {
-        Result = Optimizer.applySpecialize(Current.d_details);
+        result = optimizer.applySpecialize(current.d_details);
       }
     }
-    else if (TargetObject && Kind == "freeze")
+    else if (targetObject && kind == "freeze")
     {
-      auto Reason = planFreeze(TargetObject);
-      if (!Reason)
+      auto reason = planFreeze(targetObject);
+      if (!reason)
       {
         continue; // FreezePass reports the result
       }
-      Result = ApplyResult::rejected(*Reason);
+      result = ApplyResult::rejected(*reason);
     }
-    ApplyUtil::report(Symbol, Kind, Result);
+    ApplyUtil::report(symbol, kind, result);
   }
   return PreservedAnalyses::none();
 }

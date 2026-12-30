@@ -22,19 +22,19 @@ public:
   bool VisitDeclRefExpr(clang::DeclRefExpr *ref);
 
 private:
-  const clang::SourceManager &sources_;
-  std::set<std::size_t> &offsets_;
+  const clang::SourceManager &d_sources;
+  std::set<std::size_t> &d_offsets;
 };
 
 class OrderConsumer : public clang::ASTConsumer {
 public:
-  OrderConsumer(std::set<std::size_t> &offsets, std::string &text) : offsets_(offsets), text_(text) {}
+  OrderConsumer(std::set<std::size_t> &offsets, std::string &text) : d_offsets(offsets), d_text(text) {}
 
   void HandleTranslationUnit(clang::ASTContext &context) override;
 
 private:
-  std::set<std::size_t> &offsets_;
-  std::string &text_;
+  std::set<std::size_t> &d_offsets;
+  std::string &d_text;
 };
 
 /// Runs OrderConsumer and sends everything Clang prints to `messages`.
@@ -46,18 +46,18 @@ public:
 
 private:
   struct Action : clang::ASTFrontendAction {
-    FindOrders &out;
+    FindOrders &d_out;
 
-    explicit Action(FindOrders &o) : out(o) {}
+    explicit Action(FindOrders &o) : d_out(o) {}
 
     std::unique_ptr<clang::ASTConsumer> CreateASTConsumer(clang::CompilerInstance &, llvm::StringRef) override;
 
     bool PrepareToExecuteAction(clang::CompilerInstance &compiler) override;
   };
 
-  std::set<std::size_t> &offsets_;
-  std::string &text_;
-  llvm::raw_ostream &messages_;
+  std::set<std::size_t> &d_offsets;
+  std::string &d_text;
+  llvm::raw_ostream &d_messages;
 };
 
 } // namespace mocheck

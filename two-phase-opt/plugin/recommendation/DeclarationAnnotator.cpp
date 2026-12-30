@@ -12,197 +12,197 @@ namespace json = llvm::json;
 
 namespace airec {
 
-DeclarationAnnotator::DeclarationAnnotator(CompilerInstance &Compiler)
-    : d_compiler(Compiler), d_mangler(ItaniumMangleContext::create(Compiler.getASTContext(), Compiler.getDiagnostics()))
+DeclarationAnnotator::DeclarationAnnotator(CompilerInstance &compiler)
+    : d_compiler(compiler), d_mangler(ItaniumMangleContext::create(compiler.getASTContext(), compiler.getDiagnostics()))
 {
-  if (auto RequestPath = PluginUtil::getEnvironment("AIREC_REQUESTS"))
+  if (auto requestPath = PluginUtil::getEnvironment("AIREC_REQUESTS"))
   {
-    std::error_code Error;
-    d_requestFile = std::make_unique<llvm::raw_fd_ostream>(*RequestPath, Error);
+    std::error_code error;
+    d_requestFile = std::make_unique<llvm::raw_fd_ostream>(*requestPath, error);
   }
-  if (auto RecommendationPath = PluginUtil::getEnvironment("AIREC_RECS"))
+  if (auto recommendationPath = PluginUtil::getEnvironment("AIREC_RECS"))
   {
-    loadRecommendations(*RecommendationPath);
+    loadRecommendations(*recommendationPath);
   }
 }
 
-void DeclarationAnnotator::report(const llvm::Twine &Message) { PluginUtil::report("recommend", Message); }
+void DeclarationAnnotator::report(const llvm::Twine &message) { PluginUtil::report("recommend", message); }
 
-void DeclarationAnnotator::loadRecommendations(const std::string &Path)
+void DeclarationAnnotator::loadRecommendations(const std::string &path)
 {
-  auto File = llvm::MemoryBuffer::getFile(Path);
-  if (!File)
+  auto file = llvm::MemoryBuffer::getFile(path);
+  if (!file)
   {
-    report("no recommendation file " + Path);
+    report("no recommendation file " + path);
     return;
   }
-  auto Parsed = json::parse((*File)->getBuffer());
-  if (!Parsed)
+  auto parsed = json::parse((*file)->getBuffer());
+  if (!parsed)
   {
-    report("recommendation file is not valid JSON, ignored: " + toString(Parsed.takeError()));
+    report("recommendation file is not valid JSON, ignored: " + toString(parsed.takeError()));
     return;
   }
-  const json::Array *Entries = Parsed->getAsArray();
-  if (!Entries)
+  const json::Array *entries = parsed->getAsArray();
+  if (!entries)
   {
     return;
   }
-  for (const json::Value &Entry : *Entries)
+  for (const json::Value &entry : *entries)
   {
-    if (const json::Object *Recommendation = Entry.getAsObject())
+    if (const json::Object *recommendation = entry.getAsObject())
     {
-      if (auto Symbol = Recommendation->getString("symbol"))
+      if (auto symbol = recommendation->getString("symbol"))
       {
-        d_recommendations[*Symbol].push_back(*Recommendation);
+        d_recommendations[*symbol].push_back(*recommendation);
       }
     }
   }
 }
 
-bool DeclarationAnnotator::isSupported(const ValueDecl *Declaration) const
+bool DeclarationAnnotator::isSupported(const ValueDecl *declaration) const
 {
-  const SourceManager &Sources = d_compiler.getSourceManager();
-  if (Declaration->isInvalidDecl() || !Sources.isInMainFile(Sources.getExpansionLoc(Declaration->getLocation())))
+  const SourceManager &sources = d_compiler.getSourceManager();
+  if (declaration->isInvalidDecl() || !sources.isInMainFile(sources.getExpansionLoc(declaration->getLocation())))
   {
     return false;
   }
-  if (auto *Function = dyn_cast<FunctionDecl>(Declaration))
+  if (auto *function = dyn_cast<FunctionDecl>(declaration))
   {
-    return Function->doesThisDeclarationHaveABody() && !Function->isDependentContext() &&
-           !isa<CXXConstructorDecl, CXXDestructorDecl>(Function);
+    return function->doesThisDeclarationHaveABody() && !function->isDependentContext() &&
+           !isa<CXXConstructorDecl, CXXDestructorDecl>(function);
   }
-  auto *Variable = dyn_cast<VarDecl>(Declaration);
-  return Variable && Variable->hasGlobalStorage() && Variable->hasInit() && !Variable->getType()->isDependentType();
+  auto *variable = dyn_cast<VarDecl>(declaration);
+  return variable && variable->hasGlobalStorage() && variable->hasInit() && !variable->getType()->isDependentType();
 }
 
-std::string DeclarationAnnotator::mangledName(const ValueDecl *Declaration) const
+std::string DeclarationAnnotator::mangledName(const ValueDecl *declaration) const
 {
-  if (!d_mangler->shouldMangleDeclName(Declaration))
+  if (!d_mangler->shouldMangleDeclName(declaration))
   {
-    return Declaration->getName().str();
+    return declaration->getName().str();
   }
-  auto *Function = dyn_cast<FunctionDecl>(Declaration);
-  std::string Name;
-  llvm::raw_string_ostream Stream(Name);
-  d_mangler->mangleName(Function ? GlobalDecl(Function) : GlobalDecl(cast<VarDecl>(Declaration)), Stream);
-  return Name;
+  auto *function = dyn_cast<FunctionDecl>(declaration);
+  std::string name;
+  llvm::raw_string_ostream stream(name);
+  d_mangler->mangleName(function ? GlobalDecl(function) : GlobalDecl(cast<VarDecl>(declaration)), stream);
+  return name;
 }
 
-void DeclarationAnnotator::addRequest(const ValueDecl *Declaration, StringRef Symbol, StringRef SourceHash,
-                                      StringRef Source)
+void DeclarationAnnotator::addRequest(const ValueDecl *declaration, StringRef symbol, StringRef sourceHash,
+                                      StringRef source)
 {
-  auto *Function = dyn_cast<FunctionDecl>(Declaration);
-  json::Object Description{{"symbol", Symbol.str()},
-                           {"name", Declaration->getQualifiedNameAsString()},
-                           {"is", Function ? "function" : "variable"},
-                           {"type", Declaration->getType().getAsString()},
-                           {"source_hash", SourceHash.str()},
-                           {"source", json::fixUTF8(Source)}};
-  if (!Function)
+  auto *function = dyn_cast<FunctionDecl>(declaration);
+  json::Object description{{"symbol", symbol.str()},
+                           {"name", declaration->getQualifiedNameAsString()},
+                           {"is", function ? "function" : "variable"},
+                           {"type", declaration->getType().getAsString()},
+                           {"source_hash", sourceHash.str()},
+                           {"source", json::fixUTF8(source)}};
+  if (!function)
   {
-    Description["const"] = Declaration->getType().isConstQualified();
-    Description["private_to_file"] = !Declaration->isExternallyVisible();
+    description["const"] = declaration->getType().isConstQualified();
+    description["private_to_file"] = !declaration->isExternallyVisible();
   }
-  d_requests.push_back({Function ? Function->getCanonicalDecl() : nullptr, std::move(Description)});
+  d_requests.push_back({function ? function->getCanonicalDecl() : nullptr, std::move(description)});
 }
 
-void DeclarationAnnotator::attachRecommendation(ValueDecl *Declaration, const json::Object &Recommendation)
+void DeclarationAnnotator::attachRecommendation(ValueDecl *declaration, const json::Object &recommendation)
 {
-  json::Object Attached(Recommendation);
+  json::Object attached(recommendation);
   // `this` and split arguments shift positions in the IR, so the apply phase finds the parameter by name.
-  auto *Function = dyn_cast<FunctionDecl>(Declaration);
-  if (auto Index = Recommendation.getInteger("param");
-      Function && Index && *Index >= 0 && uint64_t(*Index) < Function->getNumParams())
+  auto *function = dyn_cast<FunctionDecl>(declaration);
+  if (auto index = recommendation.getInteger("param");
+      function && index && *index >= 0 && uint64_t(*index) < function->getNumParams())
   {
-    Attached["param_name"] = Function->getParamDecl(*Index)->getName();
+    attached["param_name"] = function->getParamDecl(*index)->getName();
   }
-  std::string Annotation = PluginUtil::AnnotationPrefix.str();
-  llvm::raw_string_ostream(Annotation) << json::Value(std::move(Attached));
-  Declaration->addAttr(AnnotateAttr::CreateImplicit(d_compiler.getASTContext(), Annotation, nullptr, 0));
+  std::string annotation = PluginUtil::d_annotationPrefix.str();
+  llvm::raw_string_ostream(annotation) << json::Value(std::move(attached));
+  declaration->addAttr(AnnotateAttr::CreateImplicit(d_compiler.getASTContext(), annotation, nullptr, 0));
 }
 
-void DeclarationAnnotator::processDeclaration(ValueDecl *Declaration)
+void DeclarationAnnotator::processDeclaration(ValueDecl *declaration)
 {
-  const size_t HashLength = 12;
-  if (!isSupported(Declaration))
+  const size_t hashLength = 12;
+  if (!isSupported(declaration))
   {
     return;
   }
-  const std::string Symbol = mangledName(Declaration);
-  const StringRef Source = Lexer::getSourceText(CharSourceRange::getTokenRange(Declaration->getSourceRange()),
+  const std::string symbol = mangledName(declaration);
+  const StringRef source = Lexer::getSourceText(CharSourceRange::getTokenRange(declaration->getSourceRange()),
                                                 d_compiler.getSourceManager(), d_compiler.getLangOpts());
-  const std::string SourceHash =
-      llvm::toHex(llvm::MD5::hash(llvm::arrayRefFromStringRef(Source)), true).substr(0, HashLength);
+  const std::string sourceHash =
+      llvm::toHex(llvm::MD5::hash(llvm::arrayRefFromStringRef(source)), true).substr(0, hashLength);
   if (d_requestFile)
   {
-    addRequest(Declaration, Symbol, SourceHash, Source);
+    addRequest(declaration, symbol, sourceHash, source);
   }
-  auto Found = d_recommendations.find(Symbol);
-  if (Found == d_recommendations.end())
+  auto found = d_recommendations.find(symbol);
+  if (found == d_recommendations.end())
   {
     return;
   }
-  for (const json::Object &Recommendation : Found->second)
+  for (const json::Object &recommendation : found->second)
   {
-    auto ExpectedHash = Recommendation.getString("source_hash");
-    if (ExpectedHash && *ExpectedHash == SourceHash)
+    auto expectedHash = recommendation.getString("source_hash");
+    if (expectedHash && *expectedHash == sourceHash)
     {
-      attachRecommendation(Declaration, Recommendation);
+      attachRecommendation(declaration, recommendation);
     }
     else
     {
-      report(Symbol + ": ignored, the source changed since the recommendation was made");
+      report(symbol + ": ignored, the source changed since the recommendation was made");
     }
   }
 }
 
-void DeclarationAnnotator::visitDeclaration(Decl *Declaration)
+void DeclarationAnnotator::visitDeclaration(Decl *declaration)
 {
-  if (auto *Namespace = dyn_cast<NamespaceDecl>(Declaration))
+  if (auto *namespaceDecl = dyn_cast<NamespaceDecl>(declaration))
   {
-    for (Decl *Member : Namespace->decls())
+    for (Decl *member : namespaceDecl->decls())
     {
-      visitDeclaration(Member);
+      visitDeclaration(member);
     }
   }
-  else if (isa<FunctionDecl, VarDecl>(Declaration))
+  else if (isa<FunctionDecl, VarDecl>(declaration))
   {
-    processDeclaration(cast<ValueDecl>(Declaration));
+    processDeclaration(cast<ValueDecl>(declaration));
   }
 }
 
-bool DeclarationAnnotator::HandleTopLevelDecl(DeclGroupRef Group)
+bool DeclarationAnnotator::HandleTopLevelDecl(DeclGroupRef group)
 {
-  for (Decl *Declaration : Group)
+  for (Decl *declaration : group)
   {
-    visitDeclaration(Declaration);
+    visitDeclaration(declaration);
   }
   return true;
 }
 
-void DeclarationAnnotator::HandleInlineFunctionDefinition(FunctionDecl *Function)
+void DeclarationAnnotator::HandleInlineFunctionDefinition(FunctionDecl *function)
 {
-  if (isa<CXXMethodDecl>(Function))
+  if (isa<CXXMethodDecl>(function))
   {
-    processDeclaration(Function);
+    processDeclaration(function);
   }
 }
 
-void DeclarationAnnotator::HandleTranslationUnit(ASTContext &Context)
+void DeclarationAnnotator::HandleTranslationUnit(ASTContext &context)
 {
   if (!d_requestFile)
   {
     return;
   }
-  CallArgumentCollector Collector(Context);
-  Collector.TraverseDecl(Context.getTranslationUnitDecl());
-  for (Request &Current : d_requests)
+  CallArgumentCollector collector(context);
+  collector.TraverseDecl(context.getTranslationUnitDecl());
+  for (Request &current : d_requests)
   {
-    if (Current.d_function)
+    if (current.d_function)
     {
-      Collector.describeCalls(Current.d_function, Current.d_description);
+      collector.describeCalls(current.d_function, current.d_description);
     }
-    *d_requestFile << json::Value(std::move(Current.d_description)) << "\n";
+    *d_requestFile << json::Value(std::move(current.d_description)) << "\n";
   }
 }
 

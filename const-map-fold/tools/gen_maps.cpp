@@ -17,9 +17,9 @@ std::mt19937_64 rng(7);
 uint64_t below(uint64_t n) { return rng() % n; }
 
 template <class Keys, class Show>
-void print_map(std::string_view key_type, std::string_view name, const Keys &keys, Show show)
+void print_map(std::string_view keyType, std::string_view name, const Keys &keys, Show show)
 {
-  std::print("const std::map<{}, int> {} = {{", key_type, name);
+  std::print("const std::map<{}, int> {} = {{", keyType, name);
   for (const char *separator = ""; const auto &k : keys)
   {
     std::print("{}{{{}, {}}}", separator, show(k), below(1'000'000));

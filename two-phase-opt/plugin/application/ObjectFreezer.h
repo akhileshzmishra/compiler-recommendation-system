@@ -14,13 +14,13 @@ namespace airec {
 
 class ObjectFreezer {
 public:
-  ObjectFreezer(llvm::GlobalVariable *Object, llvm::Function *Initializer)
-      : d_object(Object), d_initializer(Initializer), d_module(*Object->getParent())
+  ObjectFreezer(llvm::GlobalVariable *object, llvm::Function *initializer)
+      : d_object(object), d_initializer(initializer), d_module(*object->getParent())
   {
   }
 
   // The function that builds this object at start-up, or null.
-  static llvm::Function *findInitializer(llvm::GlobalVariable *Object);
+  static llvm::Function *findInitializer(llvm::GlobalVariable *object);
 
   // On success, the object and its initializer are gone.
   ApplyResult run();
@@ -46,7 +46,7 @@ private:
   std::optional<std::string> fillNewGlobals();
 
   void declareNewGlobals();
-  llvm::Constant *makeInitialValue(int BlockIndex, const std::vector<llvm::GlobalVariable *> &GlobalOfBlock) const;
+  llvm::Constant *makeInitialValue(int blockIndex, const std::vector<llvm::GlobalVariable *> &globalOfBlock) const;
   void collectChangedFunctions();
   void removeInitializer();
 };

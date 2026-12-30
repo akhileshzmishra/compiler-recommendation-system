@@ -8,7 +8,7 @@ namespace airec {
 
 class AnalysisCopy {
 public:
-  AnalysisCopy(llvm::Function *Original, llvm::PassBuilder &PassBuilder, llvm::FunctionAnalysisManager &Analyses);
+  AnalysisCopy(llvm::Function *original, llvm::PassBuilder &passBuilder, llvm::FunctionAnalysisManager &analyses);
   ~AnalysisCopy();
   AnalysisCopy(const AnalysisCopy &) = delete;
   AnalysisCopy &operator=(const AnalysisCopy &) = delete;
@@ -19,7 +19,7 @@ private:
   llvm::Function *d_function = nullptr;
   llvm::FunctionAnalysisManager &d_analyses;
 
-  void inlineCalls(const llvm::Function *Original);
+  void inlineCalls(const llvm::Function *original);
 };
 
 } // namespace airec

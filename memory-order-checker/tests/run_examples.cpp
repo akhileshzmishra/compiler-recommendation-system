@@ -20,8 +20,8 @@ namespace fs = std::filesystem;
 namespace {
 
 struct Expected {
-  std::string verdict;
-  std::set<int> weak_lines;
+  std::string d_verdict;
+  std::set<int> d_weakLines;
 };
 
 Expected read_expected(const fs::path &path)
@@ -32,14 +32,14 @@ Expected read_expected(const fs::path &path)
   std::string line;
   for (int number = 1; std::getline(file, line); ++number)
   {
-    if (const auto at = line.find(marker); at != line.npos && expected.verdict.empty())
+    if (const auto at = line.find(marker); at != line.npos && expected.d_verdict.empty())
     {
       const auto begin = at + marker.size();
-      expected.verdict = line.substr(begin, line.find(' ', begin) - begin);
+      expected.d_verdict = line.substr(begin, line.find(' ', begin) - begin);
     }
     if (line.contains("// WEAK") || line.contains("/* WEAK"))
     {
-      expected.weak_lines.insert(number);
+      expected.d_weakLines.insert(number);
     }
   }
   return expected;
@@ -56,8 +56,8 @@ std::string list(const std::set<int> &numbers)
 }
 
 struct Outcome {
-  bool ok = false;
-  std::string line;
+  bool d_ok = false;
+  std::string d_line;
 };
 
 Outcome run_example(const fs::path &path)
@@ -65,22 +65,22 @@ Outcome run_example(const fs::path &path)
   const Expected want = read_expected(path);
   const mocheck::Report report = mocheck::analyse(path, {});
   std::set<int> named;
-  for (const auto &fix : report.fixes)
+  for (const auto &fix : report.d_fixes)
   {
     for (const auto &change : fix)
     {
-      named.insert(change.site.line);
+      named.insert(change.d_site.d_line);
     }
   }
 
   // Load buffering has several equally good fixes, so its lines are not fixed.
-  const bool ok = want.verdict == name(report.verdict) &&
-                  (report.verdict == mocheck::Verdict::model_dependent || named == want.weak_lines);
+  const bool ok = want.d_verdict == name(report.d_verdict) &&
+                  (report.d_verdict == mocheck::Verdict::model_dependent || named == want.d_weakLines);
   std::string text = std::format("{} {:<28} {:<16} lines named: {}", ok ? "ok  " : "FAIL", path.filename().string(),
-                                 name(report.verdict), list(named));
+                                 name(report.d_verdict), list(named));
   if (!ok)
   {
-    text += std::format("   EXPECTED {} {}", want.verdict, list(want.weak_lines));
+    text += std::format("   EXPECTED {} {}", want.d_verdict, list(want.d_weakLines));
   }
   return {ok, text};
 }
@@ -104,9 +104,9 @@ int main(int argc, char **argv)
   mocheck::parallel_for(files.size(), 2, [&](std::size_t i) { outcomes[i] = run_example(files[i]); });
   for (const Outcome &o : outcomes)
   {
-    std::println("{}", o.line);
+    std::println("{}", o.d_line);
   }
-  const auto good = std::ranges::count_if(outcomes, &Outcome::ok);
+  const auto good = std::ranges::count_if(outcomes, &Outcome::d_ok);
   std::println("\n{} of {} examples correct", good, outcomes.size());
   return files.empty() || good != std::ssize(outcomes);
 }

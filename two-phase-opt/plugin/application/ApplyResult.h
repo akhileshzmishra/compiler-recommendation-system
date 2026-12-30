@@ -9,9 +9,9 @@ struct ApplyResult {
   bool d_isApplied = false;
   std::string d_message{}; // what changed, or why nothing did
 
-  static ApplyResult applied(std::string Message) { return {true, std::move(Message)}; }
+  static ApplyResult applied(std::string message) { return {true, std::move(message)}; }
 
-  static ApplyResult rejected(std::string Reason) { return {false, std::move(Reason)}; }
+  static ApplyResult rejected(std::string reason) { return {false, std::move(reason)}; }
 };
 
 } // namespace airec

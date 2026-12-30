@@ -13,7 +13,7 @@ struct PendingFreeze {
 };
 
 struct ApplyState {
-  explicit ApplyState(llvm::PassBuilder &PassBuilder) : d_passBuilder(PassBuilder) {}
+  explicit ApplyState(llvm::PassBuilder &passBuilder) : d_passBuilder(passBuilder) {}
 
   llvm::PassBuilder &d_passBuilder;
   std::vector<PendingFreeze> d_pendingFreezes{};

@@ -14,8 +14,8 @@ using tools::fs::path;
 namespace {
 
 struct Job {
-  path file; // relative to the tests directory
-  std::string standard, level;
+  path d_file; // relative to the tests directory
+  std::string d_standard, d_level;
 };
 
 std::vector<std::string> words(const std::string &text)
@@ -42,12 +42,12 @@ std::string lines(const std::string &text, std::string_view word, int limit)
 
 int expected_folds(const path &tests, const Job &job)
 {
-  if (job.file.parent_path() == "rejects")
+  if (job.d_file.parent_path() == "rejects")
   {
     return 0;
   }
   constexpr std::string_view mark = "EXPECT-FOLDS: ";
-  std::string text = tools::read_file(tests / job.file);
+  std::string text = tools::read_file(tests / job.d_file);
   size_t at = text.find(mark);
   return at == text.npos ? 1 : std::stoi(text.substr(at + mark.size()));
 }
@@ -55,9 +55,9 @@ int expected_folds(const path &tests, const Job &job)
 // Empty if the test passed, otherwise what went wrong.
 std::string check(const path &tests, const path &dir, const Job &job)
 {
-  std::string stem = job.file.stem().string();
-  std::string base = (dir / (stem + '-' + job.standard + '-' + job.level)).string();
-  std::vector<std::string> args = {"-std=" + job.standard, job.level, (tests / job.file).string()};
+  std::string stem = job.d_file.stem().string();
+  std::string base = (dir / (stem + '-' + job.d_standard + '-' + job.d_level)).string();
+  std::vector<std::string> args = {"-std=" + job.d_standard, job.d_level, (tests / job.d_file).string()};
   if (stem == "extern_fn")
   {
     args.push_back((tests / "helper.cpp").string());
@@ -83,12 +83,12 @@ std::string check(const path &tests, const path &dir, const Job &job)
     return "plugin build failed" + lines(tools::read_file(folded + ".log"), "", 10);
   }
 
-  int plain_code = tools::run({plain}, plain + ".out", plain + ".err");
-  int folded_code = tools::run({folded}, folded + ".out", folded + ".err");
+  int plainCode = tools::run({plain}, plain + ".out", plain + ".err");
+  int foldedCode = tools::run({folded}, folded + ".out", folded + ".err");
   std::string expected = tools::read_file(plain + ".out"), actual = tools::read_file(folded + ".out");
-  if (plain_code != folded_code)
+  if (plainCode != foldedCode)
   {
-    return std::format("exit code {} became {}", plain_code, folded_code);
+    return std::format("exit code {} became {}", plainCode, foldedCode);
   }
   if (expected != actual)
   {
@@ -155,7 +155,7 @@ try
         {
           try
           {
-            results[n] = check(tests, dir.path, jobs[n]);
+            results[n] = check(tests, dir.d_path, jobs[n]);
           }
           catch (const std::exception &e)
           {
@@ -171,7 +171,7 @@ try
     if (!results[i].empty())
     {
       ++failed;
-      std::println("FAIL {} {} {}: {}", jobs[i].file.string(), jobs[i].standard, jobs[i].level, results[i]);
+      std::println("FAIL {} {} {}: {}", jobs[i].d_file.string(), jobs[i].d_standard, jobs[i].d_level, results[i]);
     }
   }
   std::println("{} passed, {} failed", jobs.size() - failed, failed);

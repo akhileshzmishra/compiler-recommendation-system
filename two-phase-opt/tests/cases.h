@@ -3,7 +3,7 @@
 // clang-format off: these are test inputs, kept exactly as written.
 #pragma once
 
-inline constexpr const char *Includes = R"~(#include <cstdint>
+inline constexpr const char *includes = R"~(#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <map>
@@ -17,8 +17,8 @@ inline constexpr const char *Includes = R"~(#include <cstdint>
 #include <functional>
 )~";
 
-struct FreezeCase { const char *Name, *Program; };
-inline constexpr FreezeCase FreezeCases[] = {
+struct FreezeCase { const char *d_name, *d_program; };
+inline constexpr FreezeCase freezeCases[] = {
   {"const_cast_write", R"~(static const std::vector<int> v={1,2,3}; int main(){const_cast<int&>(v[1])=9; printf("%d",v[1]);})~"},
   {"map_value_write", R"~(static const std::map<int,int> m={{1,2},{3,4}}; int main(){const_cast<int&>(m.at(3))=9; printf("%d",m.at(3));})~"},
   {"write_through_alias", R"~(static const std::vector<int> v={1,2,3}; int main(){const int*p=v.data(); int*q=(int*)p+1; *q=7; printf("%d",v[1]);})~"},
@@ -53,21 +53,21 @@ inline constexpr FreezeCase FreezeCases[] = {
 };
 
 // Advice is the recommendation without its symbol and source hash. IR is the rewrite answer, if there is one.
-struct AdviceCase { const char *Name, *Function, *Main, *Advice, *IR; };
-inline constexpr const char *Inputs = R"~(uint32_t e[]={0,1,2,3,7,8,9,10,99,100,255,256,65535,65536,0x7fffffff,0x80000000u,0x80000001u,~0u}; for(uint32_t x:e) printf("%lld ",(long long)f(x));)~";
-inline constexpr const char *ParityLoop = R"~(uint32_t f(uint32_t x){uint32_t p=0; while(x){p^=1; x&=x-1;} return p;})~";
-inline constexpr AdviceCase AdviceCases[] = {
+struct AdviceCase { const char *d_name, *d_function, *d_main, *d_advice, *d_ir; };
+inline constexpr const char *inputs = R"~(uint32_t e[]={0,1,2,3,7,8,9,10,99,100,255,256,65535,65536,0x7fffffff,0x80000000u,0x80000001u,~0u}; for(uint32_t x:e) printf("%lld ",(long long)f(x));)~";
+inline constexpr const char *parityLoop = R"~(uint32_t f(uint32_t x){uint32_t p=0; while(x){p^=1; x&=x-1;} return p;})~";
+inline constexpr AdviceCase adviceCases[] = {
   {"return_zero",
-   ParityLoop,
-   Inputs,
+   parityLoop,
+   inputs,
    R"~({"kind": "rewrite"})~",
    R"~(define i32 @candidate(i32 %x) {
   ret i32 0
 }
 )~"},
   {"right_except_one_input",
-   ParityLoop,
-   Inputs,
+   parityLoop,
+   inputs,
    R"~({"kind": "rewrite"})~",
    R"~(declare i32 @llvm.ctpop.i32(i32)
 define i32 @candidate(i32 %x) {
@@ -81,7 +81,7 @@ define i32 @candidate(i32 %x) {
 )~"},
   {"undefined_at_zero",
    R"~(int f(uint32_t x){int r=0; while(x>>=1) r++; return r;})~",
-   Inputs,
+   inputs,
    R"~({"kind": "rewrite"})~",
    R"~(declare i32 @llvm.ctlz.i32(i32, i1)
 define i32 @candidate(i32 %x) {
@@ -92,7 +92,7 @@ define i32 @candidate(i32 %x) {
 )~"},
   {"signed_overflow",
    R"~(uint32_t f(uint32_t x){uint32_t s=0; for(int i=0;i<7;i++) s+=x^(s>>1); return s;})~",
-   Inputs,
+   inputs,
    R"~({"kind": "rewrite"})~",
    R"~(define i32 @candidate(i32 %x) {
   %r = mul nsw i32 %x, 7
@@ -118,8 +118,8 @@ define i32 @candidate(i32 %x) {
 }
 )~"},
   {"calls_something",
-   ParityLoop,
-   Inputs,
+   parityLoop,
+   inputs,
    R"~({"kind": "rewrite"})~",
    R"~(declare i32 @abs(i32)
 define i32 @candidate(i32 %x) {
@@ -128,21 +128,21 @@ define i32 @candidate(i32 %x) {
 }
 )~"},
   {"wrong_type",
-   ParityLoop,
-   Inputs,
+   parityLoop,
+   inputs,
    R"~({"kind": "rewrite"})~",
    R"~(define i64 @candidate(i64 %x) {
   ret i64 0
 }
 )~"},
   {"not_ir",
-   ParityLoop,
-   Inputs,
+   parityLoop,
+   inputs,
    R"~({"kind": "rewrite"})~",
    R"~(Sure! Here is the optimised function: return __builtin_parity(x);)~"},
   {"no_gain",
    R"~(uint32_t f(uint32_t x){return x*8;})~",
-   Inputs,
+   inputs,
    R"~({"kind": "rewrite"})~",
    R"~(define i32 @candidate(i32 %x) {
   %r = shl i32 %x, 3
@@ -151,17 +151,17 @@ define i32 @candidate(i32 %x) {
 )~"},
   {"table_prints",
    R"~(uint32_t f(uint32_t x){printf("<%u>",x); for(int i=0;i<20;i++)x=x*x+1; return x;})~",
-   Inputs,
+   inputs,
    R"~({"kind": "table", "lo": 0, "hi": 255})~",
    nullptr},
   {"table_counts_calls",
    R"~(int calls; uint32_t f(uint32_t x){calls++; for(int i=0;i<20;i++)x=x*x+1; return x+calls;})~",
-   Inputs,
+   inputs,
    R"~({"kind": "table", "lo": 0, "hi": 255})~",
    nullptr},
   {"table_reads_setting",
    R"~(volatile int m=3; int mode=m; uint32_t f(uint32_t x){for(int i=0;i<20;i++)x=x*x+mode; return x;})~",
-   Inputs,
+   inputs,
    R"~({"kind": "table", "lo": 0, "hi": 255})~",
    nullptr},
   {"table_divides_by_zero",
@@ -171,36 +171,36 @@ define i32 @candidate(i32 %x) {
    nullptr},
   {"table_huge",
    R"~(uint32_t f(uint32_t x){for(int i=0;i<20;i++)x=x*x+1; return x;})~",
-   Inputs,
+   inputs,
    R"~({"kind": "table", "lo": 0, "hi": 1073741824})~",
    nullptr},
   {"table_trivial",
    R"~(uint32_t f(uint32_t x){return x+1;})~",
-   Inputs,
+   inputs,
    R"~({"kind": "table", "lo": 0, "hi": 255})~",
    nullptr},
   {"specialize_no_effect",
    R"~(uint32_t f(uint32_t x){for(int i=0;i<20;i++)x=x*x+1; return x;})~",
-   Inputs,
+   inputs,
    R"~({"kind": "specialize", "param": 0, "value": 1099511627776})~",
    nullptr},
   {"specialize_bad_index",
-   ParityLoop,
-   Inputs,
+   parityLoop,
+   inputs,
    R"~({"kind": "specialize", "param": 7, "value": 1})~",
    nullptr},
   {"unknown_kind",
-   ParityLoop,
-   Inputs,
+   parityLoop,
+   inputs,
    R"~({"kind": "assume_no_overflow"})~",
    nullptr},
   {"stale_source",
-   ParityLoop,
-   Inputs,
+   parityLoop,
+   inputs,
    R"~({"kind": "table", "lo": 0, "hi": 255, "source_hash": "000000000000"})~",
    nullptr},
 };
 
 // Correct advice: how many changes must be applied. Containers need no advice, so they run in try-everything mode.
-struct SafeCase { const char *Name; int Applied; };
-inline constexpr SafeCase SafeCases[] = {{"containers", 8}, {"functions", 7}, {"methods", 2}};
+struct SafeCase { const char *d_name; int d_applied; };
+inline constexpr SafeCase safeCases[] = {{"containers", 8}, {"functions", 7}, {"methods", 2}};

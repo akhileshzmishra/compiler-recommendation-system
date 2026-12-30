@@ -15,33 +15,33 @@ namespace airec {
 
 class FunctionOptimizer {
 public:
-  FunctionOptimizer(llvm::Function *Function, llvm::PassBuilder &PassBuilder, llvm::FunctionAnalysisManager &Analyses)
-      : d_function(Function), d_passBuilder(PassBuilder), d_analyses(Analyses)
+  FunctionOptimizer(llvm::Function *function, llvm::PassBuilder &passBuilder, llvm::FunctionAnalysisManager &analyses)
+      : d_function(function), d_passBuilder(passBuilder), d_analyses(analyses)
   {
   }
 
-  ApplyResult applyTable(const llvm::json::Object &Recommendation);
-  ApplyResult applyRewrite(const llvm::json::Object &Recommendation);
-  ApplyResult applySpecialize(const llvm::json::Object &Recommendation);
+  ApplyResult applyTable(const llvm::json::Object &recommendation);
+  ApplyResult applyRewrite(const llvm::json::Object &recommendation);
+  ApplyResult applySpecialize(const llvm::json::Object &recommendation);
 
 private:
   llvm::Function *d_function = nullptr;
   llvm::PassBuilder &d_passBuilder;
   llvm::FunctionAnalysisManager &d_analyses;
 
-  // Runs the function for Count inputs from First on. Returns a reason on failure.
-  std::optional<std::string> computeAnswers(int64_t First, uint64_t Count, llvm::Type *ElementType,
-                                            std::vector<llvm::Constant *> &Answers);
+  // Runs the function for count inputs from first on. Returns a reason on failure.
+  std::optional<std::string> computeAnswers(int64_t first, uint64_t count, llvm::Type *elementType,
+                                            std::vector<llvm::Constant *> &answers);
 
   // Moves the existing code to a block called "general" and returns it. The
   // entry block keeps the local variables and is left without a terminator.
   llvm::BasicBlock *splitOffGeneralCode();
 
-  // The cost of a copy of the function, with a parameter fixed to Known if it is given.
-  double estimateCostWith(unsigned ParameterIndex, llvm::ConstantInt *Known);
+  // The cost of a copy of the function, with a parameter fixed to known if it is given.
+  double estimateCostWith(unsigned parameterIndex, llvm::ConstantInt *known);
 
-  // Replaces the function's code with that of Replacement, and deletes Replacement.
-  void takeBodyFrom(llvm::Function *Replacement);
+  // Replaces the function's code with that of replacement, and deletes replacement.
+  void takeBodyFrom(llvm::Function *replacement);
 };
 
 } // namespace airec

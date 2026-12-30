@@ -4,13 +4,13 @@
 
 namespace airec {
 
-std::unique_ptr<clang::ASTConsumer> RecommendAction::CreateASTConsumer(clang::CompilerInstance &Compiler,
+std::unique_ptr<clang::ASTConsumer> RecommendAction::CreateASTConsumer(clang::CompilerInstance &compiler,
                                                                        llvm::StringRef)
 {
-  return std::make_unique<DeclarationAnnotator>(Compiler);
+  return std::make_unique<DeclarationAnnotator>(compiler);
 }
 
 } // namespace airec
 
 static clang::FrontendPluginRegistry::Add<airec::RecommendAction>
-    PluginRegistration("airec", "attach optimisation recommendations");
+    pluginRegistration("airec", "attach optimisation recommendations");

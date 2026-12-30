@@ -1,16 +1,16 @@
 // clang++ with both phases loaded. See README.md for the AIREC_* variables.
 #include <two-phase-opt/tools/clang.h>
 
-int main(int Argc, char **Argv)
+int main(int argc, char **argv)
 {
-  Args A = withPlugin(selfDir(Argv[0]), Args(Argv + 1, Argv + Argc));
-  std::vector<char *> P;
-  for (auto &S : A)
+  Args a = withPlugin(selfDir(argv[0]), Args(argv + 1, argv + argc));
+  std::vector<char *> p;
+  for (auto &s : a)
   {
-    P.push_back(S.data());
+    p.push_back(s.data());
   }
-  P.push_back(nullptr);
-  execvp(P[0], P.data());
-  fprintf(stderr, "cannot run %s: %s\n", P[0], strerror(errno));
+  p.push_back(nullptr);
+  execvp(p[0], p.data());
+  fprintf(stderr, "cannot run %s: %s\n", p[0], strerror(errno));
   return 127;
 }

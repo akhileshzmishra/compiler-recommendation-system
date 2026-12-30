@@ -10,7 +10,7 @@ namespace airec {
 
 struct MemoryBlock {
   enum class Kind { Null, Global, Heap, Stack, Function };
-  static constexpr int64_t PointerSize = 8;
+  static constexpr int64_t d_pointerSize = 8;
 
   Kind d_kind = Kind::Heap;
   std::vector<uint8_t> d_bytes{};
