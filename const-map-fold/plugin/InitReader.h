@@ -10,26 +10,27 @@ namespace cmf {
 
 class InitReader {
 public:
-  explicit InitReader(clang::ASTContext &c) : d_ctx(c) {}
+  explicit InitReader(clang::ASTContext &context) : d_context(context) {}
 
-  static const clang::Expr *strip(const clang::Expr *e);
+  static const clang::Expr *strip(const clang::Expr *expression);
 
-  bool supported(clang::QualType t, bool key);
+  bool supported(clang::QualType type, bool isKey);
 
-  static bool isCharPtr(clang::QualType t);
+  static bool isCharPtr(clang::QualType type);
 
-  std::optional<Component> fromAPValue(const clang::APValue &v, clang::QualType to);
+  std::optional<Component> fromAPValue(const clang::APValue &value, clang::QualType targetType);
 
-  std::optional<clang::APValue> evaluate(const clang::Expr *e);
+  std::optional<clang::APValue> evaluate(const clang::Expr *expression);
 
-  std::optional<Component> read(const clang::Expr *e, clang::QualType to);
+  std::optional<Component> read(const clang::Expr *expression, clang::QualType targetType);
 
-  std::optional<std::pair<Component, Component>> readPair(const clang::Expr *e, clang::QualType kt, clang::QualType vt);
+  std::optional<std::pair<Component, Component>> readPair(const clang::Expr *expression, clang::QualType keyType,
+                                                          clang::QualType valueType);
 
-  bool readMap(const clang::Expr *e, clang::QualType kt, clang::QualType vt, cmf::MapInfo &info);
+  bool readMap(const clang::Expr *expression, clang::QualType keyType, clang::QualType valueType, cmf::MapInfo &info);
 
 private:
-  clang::ASTContext &d_ctx;
+  clang::ASTContext &d_context;
 };
 
 } // namespace cmf

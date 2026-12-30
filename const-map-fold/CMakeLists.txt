@@ -10,7 +10,16 @@ find_package(Threads REQUIRED)
 include_directories(${CMAKE_CURRENT_SOURCE_DIR}/..)
 
 # Clang provides the LLVM and Clang symbols at load time, so nothing is linked.
-add_library(ConstMapFold MODULE plugin/Analysis.cpp plugin/Rewrite.cpp)
+add_library(ConstMapFold MODULE
+  plugin/Action.cpp
+  plugin/AstUtil.cpp
+  plugin/Collector.cpp
+  plugin/ConstMapFoldPass.cpp
+  plugin/Consumer.cpp
+  plugin/ImmutabilityChecker.cpp
+  plugin/InitReader.cpp
+  plugin/MapInfo.cpp
+  plugin/Rewriter.cpp)
 target_include_directories(ConstMapFold SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS} ${CLANG_INCLUDE_DIRS})
 separate_arguments(DEFS NATIVE_COMMAND ${LLVM_DEFINITIONS})
 target_compile_definitions(ConstMapFold PRIVATE ${DEFS})

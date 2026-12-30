@@ -13,14 +13,14 @@ struct Collector : clang::RecursiveASTVisitor<Collector> {
   bool shouldVisitImplicitCode() const { return true; }
 
   // Uninstantiated templates generate no code.
-  bool TraverseDecl(clang::Decl *d);
-  bool VisitVarDecl(clang::VarDecl *v);
-  bool VisitDeclRefExpr(clang::DeclRefExpr *e);
-  bool VisitFunctionDecl(clang::FunctionDecl *f);
+  bool TraverseDecl(clang::Decl *declaration);
+  bool VisitVarDecl(clang::VarDecl *variable);
+  bool VisitDeclRefExpr(clang::DeclRefExpr *reference);
+  bool VisitFunctionDecl(clang::FunctionDecl *function);
 
   std::vector<clang::VarDecl *> d_maps;
-  llvm::DenseMap<const clang::Decl *, std::vector<const clang::DeclRefExpr *>> d_refs;
-  llvm::DenseSet<const clang::FunctionDecl *> d_visited;
+  llvm::DenseMap<const clang::Decl *, std::vector<const clang::DeclRefExpr *>> d_references;
+  llvm::DenseSet<const clang::FunctionDecl *> d_visitedFunctions;
 };
 
 } // namespace cmf

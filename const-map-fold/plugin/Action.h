@@ -11,8 +11,8 @@ class Action : public clang::PluginASTAction {
   bool d_trust = false;
 
 protected:
-  std::unique_ptr<clang::ASTConsumer> CreateASTConsumer(clang::CompilerInstance &ci, llvm::StringRef) override;
-  bool ParseArgs(const clang::CompilerInstance &ci, const std::vector<std::string> &args) override;
+  std::unique_ptr<clang::ASTConsumer> CreateASTConsumer(clang::CompilerInstance &compiler, llvm::StringRef) override;
+  bool ParseArgs(const clang::CompilerInstance &compiler, const std::vector<std::string> &arguments) override;
 
   ActionType getActionType() override { return AddBeforeMainAction; }
 };
